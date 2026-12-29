@@ -272,5 +272,56 @@ variables:
     },
   ],
 };
+const bitbucket = {
+  schemaVersion: 1, platform: 'bitbucket', scope: 'acme', mode: 'api', collectedAt: now, windowDays: 90, gaps: [],
+  org: { workspaceVariables: [{ key: 'DEPLOY_TOKEN', secured: true }] },
+  repos: [{
+    name: 'acme/payments-api', url: 'https://bitbucket.org/acme/payments-api', private: false, defaultBranch: 'main',
+    files: { 'bitbucket-pipelines.yml': y(`
+definitions:
+  agents:
+    reviewer:
+      provider: claude
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: review
+          script:
+            - agent: reviewer
+            - echo "$BITBUCKET_PR_TITLE"
+`) },
+    mcp: {}, editors: { 'bitbucket-pipelines.yml': '@amy' },
+    variables: [{ key: 'ANTHROPIC_API_KEY', secured: true }], environments: {},
+    history: { status: 'complete', runs: [{ id: 'bb1', at: at(3), event: 'pull-request', steps: [{ name: 'review' }] }] },
+  }],
+};
+
+const azure = {
+  schemaVersion: 1, platform: 'azure', scope: 'acme/payments', mode: 'api', collectedAt: now, windowDays: 90,
+  gaps: [{ scope: 'acme/payments', what: 'GitHub Copilot app sessions', reason: 'Azure DevOps does not expose Copilot agent sessions. Those actions appear as the signed-in user.' }],
+  org: {},
+  repos: [{
+    name: 'acme/payments/api', project: 'acme/payments', url: 'https://dev.azure.com/acme/payments/_git/api', visibility: 'private', defaultBranch: 'main',
+    files: { 'azure-pipelines.yml': y(`
+pr: ['*']
+variables:
+  - group: prod
+steps:
+  - script: claude -p "Review $(System.PullRequest.Title)" --dangerously-skip-permissions
+  - task: AzureCLI@2
+    inputs:
+      azureSubscription: prod-sub
+`) },
+    mcp: {}, editors: { 'azure-pipelines.yml': 'Amy' },
+    variableGroups: [{ name: 'prod', shared: true, variables: [{ name: 'ANTHROPIC_API_KEY', secret: true }, { name: 'DB_PASSWORD', secret: true }] }],
+    serviceConnections: [{ name: 'prod-sub', type: 'azurerm' }],
+    policies: { creatorVoteCounts: true, blockLastPusher: false, resetOnPush: false },
+    history: { 'azure-pipelines.yml': { status: 'complete', runs: [{ id: 4, at: at(6), event: 'pull-request' }] } },
+  }],
+};
+
 fs.writeFileSync(new URL('../demo/github.json', import.meta.url), JSON.stringify(github, null, 1) + '\n');
 fs.writeFileSync(new URL('../demo/gitlab.json', import.meta.url), JSON.stringify(gitlab, null, 1) + '\n');
+fs.writeFileSync(new URL('../demo/bitbucket.json', import.meta.url), JSON.stringify(bitbucket, null, 1) + '\n');
+fs.writeFileSync(new URL('../demo/azure.json', import.meta.url), JSON.stringify(azure, null, 1) + '\n');

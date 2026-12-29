@@ -1,0 +1,54 @@
+{
+ "schemaVersion": 1,
+ "platform": "bitbucket",
+ "scope": "acme",
+ "mode": "api",
+ "collectedAt": "2026-12-01T00:00:00.000Z",
+ "windowDays": 90,
+ "gaps": [],
+ "org": {
+  "workspaceVariables": [
+   {
+    "key": "DEPLOY_TOKEN",
+    "secured": true
+   }
+  ]
+ },
+ "repos": [
+  {
+   "name": "acme/payments-api",
+   "url": "https://bitbucket.org/acme/payments-api",
+   "private": false,
+   "defaultBranch": "main",
+   "files": {
+    "bitbucket-pipelines.yml": "definitions:\n  agents:\n    reviewer:\n      provider: claude\npipelines:\n  pull-requests:\n    '**':\n      - step:\n          name: review\n          script:\n            - agent: reviewer\n            - echo \"$BITBUCKET_PR_TITLE\"\n"
+   },
+   "mcp": {},
+   "editors": {
+    "bitbucket-pipelines.yml": "@amy"
+   },
+   "variables": [
+    {
+     "key": "ANTHROPIC_API_KEY",
+     "secured": true
+    }
+   ],
+   "environments": {},
+   "history": {
+    "status": "complete",
+    "runs": [
+     {
+      "id": "bb1",
+      "at": "2026-11-28T10:00:00.000Z",
+      "event": "pull-request",
+      "steps": [
+       {
+        "name": "review"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

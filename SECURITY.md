@@ -1,6 +1,6 @@
 # Security
 
-agent-access-review is a read-only reviewer. It should never change GitHub or GitLab settings, and it should never keep secret values.
+agent-access-review is a read-only reviewer. It should never change GitHub, GitLab, Bitbucket, or Azure DevOps settings, and it should never keep secret values.
 
 ## Reporting a vulnerability
 

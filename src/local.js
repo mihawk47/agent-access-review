@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isAzureCi } from './azure/analyze.js';
+import { isBitbucketCi } from './bitbucket/analyze.js';
 import { isWorkflow, localRefs } from './github/analyze.js';
 import { isFlowFile } from './gitlab/analyze.js';
 import { includesOf } from './gitlab/config.js';
@@ -26,7 +28,7 @@ export function scanLocal(dir, { platform, visibility } = {}) {
   const have = new Set(files);
   const read = (f) => redact(fs.readFileSync(path.join(root, f), 'utf8'));
   const name = path.basename(root);
-  const platforms = platform ? [platform] : [files.some(isWorkflow) && 'github', (have.has('.gitlab-ci.yml') || files.some(isFlowFile)) && 'gitlab'].filter(Boolean);
+  const platforms = platform ? [platform] : [files.some(isWorkflow) && 'github', (have.has('.gitlab-ci.yml') || files.some(isFlowFile)) && 'gitlab', files.some(isBitbucketCi) && 'bitbucket', files.some(isAzureCi) && 'azure'].filter(Boolean);
   if (!platforms.length) platforms.push('github');
 
   return platforms.map((pl, idx) => {
@@ -48,6 +50,21 @@ export function scanLocal(dir, { platform, visibility } = {}) {
         if (f.endsWith('.lock.yml')) add(f.replace(/\.lock\.yml$/, '.md'));
         for (const m of String(repo.files[f] || '').matchAll(/uses:\s*["']?\.\/([^\s"'#]+\.ya?ml)/g)) add(m[1]);
       }
+    } else if (pl === 'bitbucket') {
+      repo.private = visibility ? visibility !== 'public' : null;
+      add('bitbucket-pipelines.yml');
+      gaps.push({ scope: name, what: 'workspace, repository, and deployment variables', reason: 'Local scan reads files only.' });
+    } else if (pl === 'azure') {
+      repo.visibility = visibility || null;
+      repo.project = name;
+      repo.variableGroups = [];
+      repo.serviceConnections = [];
+      repo.policies = null;
+      for (const f of files.filter(isAzureCi)) add(f);
+      for (const text of Object.values(repo.files)) {
+        for (const m of String(text).matchAll(/template:\s*([^\s#]+)/g)) add(m[1].replace(/^\.\//, ''));
+      }
+      gaps.push({ scope: name, what: 'variable groups, service connections, and branch policies', reason: 'Local scan reads files only.' });
     } else {
       repo.visibility = visibility || null;
       repo.ciPath = '.gitlab-ci.yml';

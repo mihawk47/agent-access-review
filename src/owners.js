@@ -3,6 +3,8 @@ import { globToRegex, uniq } from './util.js';
 export const CODEOWNERS_PATHS = {
   github: ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'],
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
+  bitbucket: ['CODEOWNERS', '.bitbucket/CODEOWNERS'],
+  azure: ['CODEOWNERS', 'docs/CODEOWNERS', '.azuredevops/CODEOWNERS'],
 };
 
 function matcher(pattern) {

@@ -1,6 +1,6 @@
 # agent-access-review
 
-A read-only access review for the AI agents running in your GitHub organization and GitLab group.
+A read-only access review for the AI agents running on GitHub, GitLab, Bitbucket Cloud, and Azure DevOps.
 
 It finds agents, works out what each one can reach and who can start it, compares that with the last 90 days of activity, and writes a review packet per agent with a proposed narrower policy. It never changes settings or blocks runs.
 
@@ -10,7 +10,7 @@ Requires Node.js 20 or later.
 
 ```sh
 npm install
-npm run demo          # fictional GitHub org and GitLab group
+npm run demo          # fictional GitHub, GitLab, Bitbucket, and Azure DevOps orgs
 open review-out/report.html
 ```
 
@@ -35,6 +35,14 @@ GITLAB_TOKEN=... agent-access-review gitlab --group acme --url https://gitlab.ex
 # Needs a token of a GitLab administrator. Raise --max-repos for large instances.
 GITLAB_TOKEN=... agent-access-review gitlab --all --url https://gitlab.example.com --max-repos 5000
 
+# Bitbucket Cloud workspace, or one repository
+BITBUCKET_TOKEN=... agent-access-review bitbucket --workspace acme
+BITBUCKET_TOKEN=... BITBUCKET_EMAIL=you@example.com agent-access-review bitbucket --workspace acme --repo api
+
+# Azure DevOps organization, or one project
+AZURE_DEVOPS_TOKEN=... agent-access-review azure --org acme
+AZURE_DEVOPS_TOKEN=... agent-access-review azure --org acme --project payments
+
 # A checkout on disk, with no network access
 agent-access-review scan . --fail-on high
 ```
@@ -44,7 +52,16 @@ Save snapshots to combine platforms in one report or to re-run the analysis late
 ```sh
 agent-access-review github --org acme --save-snapshot gh.snapshot.json
 agent-access-review gitlab --group acme --save-snapshot gl.snapshot.json
-agent-access-review report gh.snapshot.json gl.snapshot.json
+agent-access-review bitbucket --workspace acme --save-snapshot bb.snapshot.json
+agent-access-review azure --org acme --save-snapshot ado.snapshot.json
+agent-access-review report gh.snapshot.json gl.snapshot.json bb.snapshot.json ado.snapshot.json
+```
+
+Compare this review with the previous `review.json` to see added agents, removed agents, grant changes, and new or resolved findings:
+
+```sh
+agent-access-review github --org acme --previous review-out/review.json --out review-out
+agent-access-review diff previous-review.json review-out/review.json
 ```
 
 To test your own edit of a proposed policy against past runs:
@@ -53,28 +70,30 @@ To test your own edit of a proposed policy against past runs:
 agent-access-review evaluate gh.snapshot.json review-out/proposals/<agent>.yml
 ```
 
-Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--no-duo`, `--fail-on <severity>`.
+Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--previous <file>`, `--email <email>`, `--no-duo`, `--fail-on <severity>`.
 
 `--cache` stores job details of finished GitHub runs. Those records do not change, so a later review can skip fetching them again.
 
-Scheduled reviews: copy `examples/scheduled-github.yml` or `examples/scheduled-gitlab.yml`.
+Scheduled reviews: copy `examples/scheduled-github.yml`, `examples/scheduled-gitlab.yml`, `examples/scheduled-bitbucket.yml`, or `examples/scheduled-azure.yml`. Keep the previous `review.json` and pass `--previous` so the next run reports drift.
 
 ### Output
 
 | File | Contents |
 | --- | --- |
 | `report.html` | Self-contained, searchable report |
-| `review.json` | Full results |
+| `review.json` | Full results, including a per-platform inventory |
 | `findings.sarif` | Findings for code scanning tools |
-| `proposals/*.yml` | One proposed policy per agent |
+| `proposals/*.yml` | One proposed policy per agent. Nothing is applied. |
+| `drift.json` | Present when `--previous` was used |
 
 ## What it covers
 
-| | GitHub | GitLab |
-| --- | --- | --- |
-| CI agents | Actions workflows, reusable workflows, and GitHub Agentic Workflows | CI/CD jobs, including merged includes and includes from other projects |
-| Hosted agents | Copilot cloud agent, installed AI GitHub Apps | Duo flows and external agents |
-| Config | MCP server configs in repositories | Same |
+| | GitHub | GitLab | Bitbucket Cloud | Azure DevOps |
+| --- | --- | --- | --- | --- |
+| CI agents | Actions workflows, reusable workflows, and GitHub Agentic Workflows | CI/CD jobs, including merged includes and includes from other projects | Pipeline steps, including Pipelines agents | YAML pipelines and local templates |
+| Hosted agents | Copilot cloud agent, installed AI GitHub Apps | Duo flows and external agents | Pipelines agents declared in `bitbucket-pipelines.yml` | Copilot sessions are not exposed; those actions appear as the signed-in user |
+| Credentials | Actions secrets and the job token | CI/CD variables injected into every in-scope job | Workspace, repository, and deployment variables, plus the Pipelines OAuth token | Variable groups and service connections |
+| Config | MCP server configs in repositories | Same | Same | Same |
 
 Owners come from CODEOWNERS, falling back to the last person who edited the file.
 
@@ -82,9 +101,9 @@ Owners come from CODEOWNERS, falling back to the last person who edited the file
 
 - **untrusted-input**: text written by people without write access reaches an agent that holds write access or secrets.
 - **unused-write**: write access that no run needed.
-- **shared-secret**: a credential also used by other automation, or scoped to a whole org or group.
+- **shared-secret**: a credential also used by other automation, or scoped to a whole org, group, workspace, or project.
 - **no-owner**: nobody accountable was found.
-- **exposed-credentials**: GitLab injects every in-scope CI/CD variable into a job, including ones it never references.
+- **exposed-credentials**: GitLab, Bitbucket, and Azure DevOps inject in-scope variables into a job, including ones it never references.
 - **weakened-safeguards**: sandbox or permission checks are off.
 - **broad-access**: org-wide app installs, elevated roles, or permissive default tokens.
 - **idle-agent**: no runs in the window.
@@ -92,14 +111,14 @@ Owners come from CODEOWNERS, falling back to the last person who edited the file
 
 ## How usage is judged
 
-Neither platform logs which permission each run exercised, so usage is inferred from the steps and jobs that ran and from visible side effects such as pull requests opened by a bot.
+These platforms do not log which permission each run exercised, so usage is inferred from the steps and jobs that ran and from visible side effects such as pull requests opened by a bot.
 
 - **Used**: a run executed something that needs the grant, or its effect was seen.
 - **Possibly used**: a run had the grant and the evidence cannot rule use out.
 - **Unused**: history is complete and nothing that ran could have used it.
 - **Unknown**: history is missing or incomplete.
 
-Proposals are generated only from complete history. Grants with uncertain use are kept. The exception is GitLab variables a job never references: isolating them is proposed as an *inferred* change, and the runs that could be affected are listed.
+Proposals are generated only from complete history. Grants with uncertain use are kept. The exception is a variable a job never references: isolating it is proposed as an *inferred* change, and the runs that could be affected are listed. Proposals are written to files. Nothing is applied.
 
 ## Tokens
 
@@ -109,15 +128,21 @@ Use read-only credentials. Anything the token cannot read is listed as a data ga
 
 **GitLab.** A token with `read_api`. Project variables need the Maintainer role and group variables need Owner. `--all` needs a GitLab administrator, who can read every project, group, and instance CI/CD variable. Duo data comes from experimental GraphQL fields: `aiCatalogConfiguredItems` from GitLab 18.2 and `aiFlowTriggers` from 18.3. Self-managed Duo Agent Platform starts at 18.4 and is generally available from 18.8. If those fields are unavailable, that is recorded as a gap.
 
+**Bitbucket Cloud.** A workspace, project, or repository access token with `repository`, `pipeline`, and `account` read scopes. An Atlassian API token also works when you pass `--email` or set `BITBUCKET_EMAIL`. Workspace variables need permission to read workspace settings.
+
+**Azure DevOps.** A personal access token with Code (Read), Build (Read), Variable Groups (Read), Service Connections (Read), and Project and Team (Read). The collector keeps secret names and drops values.
+
 ## Handling of secrets
 
-GitLab's API returns CI/CD variable values. The collector discards them immediately and keeps only names and flags. MCP configs are reduced to names and targets, and common token formats in config files are redacted. Snapshots and reports still describe your infrastructure, so store them accordingly.
+GitLab and Bitbucket APIs can return variable values. Azure DevOps returns non-secret variable group values. The collectors discard those values immediately and keep only names and flags. MCP configs are reduced to names and targets, and common token formats in config files are redacted. Snapshots and reports still describe your infrastructure, so store them accordingly.
 
 ## Limits
 
 - Agents are recognized from a catalog. An agent hidden inside a custom binary or an unknown action is missed.
 - Only the default branch is inspected.
 - The reach of a personal access token is unknown unless a GitLab project or group token has a matching name.
+- Azure DevOps does not expose Copilot agent sessions.
+- Bitbucket Cloud does not report whether fork pull request pipelines run in the parent repository. That is treated as unknown.
 - Laptop agents and user-authorized OAuth apps are out of scope.
 - An agent with no findings has not been certified safe.
 

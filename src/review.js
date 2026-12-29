@@ -1,3 +1,5 @@
+import { analyzeAzure } from './azure/analyze.js';
+import { analyzeBitbucket } from './bitbucket/analyze.js';
 import { analyzeGithub } from './github/analyze.js';
 import { analyzeGitlab } from './gitlab/analyze.js';
 import { plural } from './model.js';
@@ -29,7 +31,7 @@ export function review(snapshots, { now } = {}) {
   const sources = [];
 
   for (const snap of list) {
-    const analyze = { github: analyzeGithub, gitlab: analyzeGitlab }[snap.platform];
+    const analyze = { github: analyzeGithub, gitlab: analyzeGitlab, bitbucket: analyzeBitbucket, azure: analyzeAzure }[snap.platform];
     if (!analyze) throw new Error(`Unknown platform: ${snap.platform}`);
     const res = analyze(snap);
     const days = snap.windowDays || 90;
@@ -65,7 +67,10 @@ export function review(snapshots, { now } = {}) {
   const bySev = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
   return {
     schemaVersion: 1, generatedAt: now || new Date().toISOString(), sources,
-    summary: { agents: agents.length, mcpServers: mcp.length, findings: bySev, gaps: gaps.length, proposals: agents.filter((a) => a.proposal.changes.length).length },
+    summary: {
+      agents: agents.length, mcpServers: mcp.length, findings: bySev, gaps: gaps.length, proposals: agents.filter((a) => a.proposal.changes.length).length,
+      byPlatform: Object.fromEntries([...new Set(sources.map((s) => s.platform))].map((p) => [p, { agents: agents.filter((a) => a.platform === p).length, findings: findings.filter((f) => f.platform === p).length }])),
+    },
     disclaimer: 'This review describes configured access and observed activity. An agent with no findings has not been certified safe.',
     agents, mcpServers: mcp, findings, gaps,
   };
@@ -105,7 +110,7 @@ function assess(a, add, { days, users, label, local }) {
   // Shared secrets
   for (const g of grants.filter((x) => x.kind === 'secret' && x.referenced !== false)) {
     const others = [...(users.get(g.sharedKey) || [])].filter((u) => u !== label(a));
-    const wide = g.scope === 'organization' || g.scope === 'group' || g.scope === 'instance';
+    const wide = ['organization', 'group', 'instance', 'workspace', 'project'].includes(g.scope);
     if (!others.length && !wide) continue;
     if (isModelKey(g.name) && !others.length) continue;
     const sensitive = isForgeToken(g.name) || /PRIVATE_KEY|AWS|PROD|DEPLOY|ADMIN/i.test(g.name);
