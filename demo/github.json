@@ -1,0 +1,1682 @@
+{
+ "schemaVersion": 1,
+ "platform": "github",
+ "scope": "acme",
+ "mode": "api",
+ "collectedAt": "2026-12-01T00:00:00.000Z",
+ "windowDays": 90,
+ "gaps": [
+  {
+   "scope": "acme",
+   "what": "repositories of app coderabbitai",
+   "reason": "HTTP 403: You must authenticate with an access token authorized to a GitHub App"
+  }
+ ],
+ "org": {
+  "defaultPermissions": "read",
+  "copilot": {
+   "enabled": "selected",
+   "repos": [
+    "acme/web"
+   ]
+  },
+  "secrets": [
+   {
+    "name": "RELEASE_BOT_TOKEN",
+    "visibility": "all"
+   },
+   {
+    "name": "GEMINI_API_KEY",
+    "visibility": "all"
+   }
+  ],
+  "installations": [
+   {
+    "id": 1,
+    "slug": "devin-ai-integration",
+    "selection": "all",
+    "url": "https://github.com/organizations/acme/settings/installations/1",
+    "events": [
+     "issues",
+     "pull_request",
+     "issue_comment"
+    ],
+    "permissions": {
+     "contents": "write",
+     "pull_requests": "write",
+     "issues": "write",
+     "actions": "read",
+     "metadata": "read"
+    },
+    "activity": {
+     "status": "complete",
+     "events": [
+      {
+       "id": 0,
+       "actor": "devin-ai-integration[bot]",
+       "at": "2026-11-28T10:00:00.000Z",
+       "event": "pull request",
+       "scopes": [
+        "pull-requests",
+        "contents"
+       ]
+      },
+      {
+       "id": 1,
+       "actor": "devin-ai-integration[bot]",
+       "at": "2026-11-22T10:00:00.000Z",
+       "event": "pull request",
+       "scopes": [
+        "pull-requests",
+        "contents"
+       ]
+      },
+      {
+       "id": 2,
+       "actor": "devin-ai-integration[bot]",
+       "at": "2026-11-11T10:00:00.000Z",
+       "event": "pull request",
+       "scopes": [
+        "pull-requests",
+        "contents"
+       ]
+      },
+      {
+       "id": 3,
+       "actor": "devin-ai-integration[bot]",
+       "at": "2026-10-21T10:00:00.000Z",
+       "event": "pull request",
+       "scopes": [
+        "pull-requests",
+        "contents"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "slug": "coderabbitai",
+    "selection": "selected",
+    "url": "https://github.com/organizations/acme/settings/installations/2",
+    "events": [
+     "pull_request"
+    ],
+    "permissions": {
+     "contents": "read",
+     "pull_requests": "write",
+     "metadata": "read"
+    }
+   }
+  ]
+ },
+ "repos": [
+  {
+   "name": "acme/payments-api",
+   "url": "https://github.com/acme/payments-api",
+   "public": true,
+   "defaultBranch": "main",
+   "defaultPermissions": "read",
+   "secrets": [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "STAGING_DB_URL_SECRET"
+   ],
+   "orgSecrets": [
+    "RELEASE_BOT_TOKEN",
+    "GEMINI_API_KEY"
+   ],
+   "environments": {},
+   "editors": {
+    ".github/workflows/claude.yml": "@priya-n"
+   },
+   "files": {
+    ".github/CODEOWNERS": ".github/workflows/triage.yml @acme/payments-platform\nsrc/ @acme/payments\n",
+    ".github/workflows/triage.yml": "name: Issue triage\non:\n  issues:\n    types: [opened]\njobs:\n  triage:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n      issues: write\n      pull-requests: write\n      packages: write\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n      - name: Triage issue\n        id: ai\n        uses: google-github-actions/run-gemini-cli@v0\n        with:\n          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}\n          prompt: \"Pick labels for this issue: ${{ github.event.issue.title }} ${{ github.event.issue.body }}\"\n      - name: Add labels\n        env:\n          GH_TOKEN: ${{ github.token }}\n          LABELS: ${{ steps.ai.outputs.summary }}\n        run: gh issue edit ${{ github.event.issue.number }} --add-label \"$LABELS\"\n      - name: Open fix PR\n        if: contains(steps.ai.outputs.summary, 'autofix')\n        uses: peter-evans/create-pull-request@v7\n        with:\n          token: ${{ secrets.RELEASE_BOT_TOKEN }}\n",
+    ".github/workflows/claude.yml": "name: Claude\non:\n  issue_comment:\n    types: [created]\njobs:\n  claude:\n    if: contains(github.event.comment.body, '@claude')\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - uses: actions/checkout@v4\n      - name: Run Claude Code\n        uses: anthropics/claude-code-action@v1\n        with:\n          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}\n          claude_args: '--allowedTools \"Bash(npm test:*)\"'\n",
+    ".github/workflows/nightly-audit.yml": "name: Nightly audit\non:\n  schedule:\n    - cron: '0 3 * * *'\njobs:\n  audit:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n      security-events: write\n    steps:\n      - uses: openai/codex-action@v1\n        with:\n          openai-api-key: ${{ secrets.OPENAI_API_KEY }}\n          prompt: Audit dependencies\n",
+    ".github/workflows/release.yml": "on: workflow_dispatch\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          token: ${{ secrets.RELEASE_BOT_TOKEN }}\n"
+   },
+   "mcp": {
+    ".mcp.json": [
+     {
+      "name": "github",
+      "transport": "remote",
+      "target": "https://api.githubcopilot.com/mcp/",
+      "envVars": [
+       "GITHUB_PAT"
+      ],
+      "embeddedCredentials": [],
+      "disabled": false
+     },
+     {
+      "name": "postgres",
+      "transport": "local",
+      "target": "npx -y @modelcontextprotocol/server-postgres",
+      "envVars": [],
+      "embeddedCredentials": [
+       "DATABASE_PASSWORD"
+      ],
+      "disabled": false
+     }
+    ]
+   },
+   "history": {
+    ".github/workflows/triage.yml": {
+     "status": "complete",
+     "runs": [
+      {
+       "id": 9000,
+       "at": "2026-11-29T10:00:00.000Z",
+       "endedAt": "2026-11-29T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9000",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9001,
+       "at": "2026-11-26T10:00:00.000Z",
+       "endedAt": "2026-11-26T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9001",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9002,
+       "at": "2026-11-23T10:00:00.000Z",
+       "endedAt": "2026-11-23T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9002",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9003,
+       "at": "2026-11-20T10:00:00.000Z",
+       "endedAt": "2026-11-20T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9003",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9004,
+       "at": "2026-11-17T10:00:00.000Z",
+       "endedAt": "2026-11-17T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9004",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9005,
+       "at": "2026-11-14T10:00:00.000Z",
+       "endedAt": "2026-11-14T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9005",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9006,
+       "at": "2026-11-11T10:00:00.000Z",
+       "endedAt": "2026-11-11T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9006",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9007,
+       "at": "2026-11-08T10:00:00.000Z",
+       "endedAt": "2026-11-08T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9007",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9008,
+       "at": "2026-11-05T10:00:00.000Z",
+       "endedAt": "2026-11-05T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9008",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9009,
+       "at": "2026-11-02T10:00:00.000Z",
+       "endedAt": "2026-11-02T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9009",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9010,
+       "at": "2026-10-30T10:00:00.000Z",
+       "endedAt": "2026-10-30T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9010",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9011,
+       "at": "2026-10-27T10:00:00.000Z",
+       "endedAt": "2026-10-27T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9011",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9012,
+       "at": "2026-10-24T10:00:00.000Z",
+       "endedAt": "2026-10-24T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9012",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9013,
+       "at": "2026-10-21T10:00:00.000Z",
+       "endedAt": "2026-10-21T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9013",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9014,
+       "at": "2026-10-18T10:00:00.000Z",
+       "endedAt": "2026-10-18T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9014",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9015,
+       "at": "2026-10-15T10:00:00.000Z",
+       "endedAt": "2026-10-15T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9015",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9016,
+       "at": "2026-10-12T10:00:00.000Z",
+       "endedAt": "2026-10-12T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9016",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9017,
+       "at": "2026-10-09T10:00:00.000Z",
+       "endedAt": "2026-10-09T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9017",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9018,
+       "at": "2026-10-06T10:00:00.000Z",
+       "endedAt": "2026-10-06T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9018",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9019,
+       "at": "2026-10-03T10:00:00.000Z",
+       "endedAt": "2026-10-03T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9019",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9020,
+       "at": "2026-09-30T10:00:00.000Z",
+       "endedAt": "2026-09-30T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9020",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9021,
+       "at": "2026-09-27T10:00:00.000Z",
+       "endedAt": "2026-09-27T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9021",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9022,
+       "at": "2026-09-24T10:00:00.000Z",
+       "endedAt": "2026-09-24T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9022",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9023,
+       "at": "2026-09-21T10:00:00.000Z",
+       "endedAt": "2026-09-21T10:08:00.000Z",
+       "event": "issues",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9023",
+       "jobs": [
+        {
+         "name": "triage",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Triage issue",
+           "conclusion": "success"
+          },
+          {
+           "name": "Add labels",
+           "conclusion": "success"
+          },
+          {
+           "name": "Open fix PR",
+           "conclusion": "skipped"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    ".github/workflows/claude.yml": {
+     "status": "complete",
+     "runs": [
+      {
+       "id": 9000,
+       "at": "2026-11-29T10:00:00.000Z",
+       "endedAt": "2026-11-29T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9000",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9001,
+       "at": "2026-11-23T10:00:00.000Z",
+       "endedAt": "2026-11-23T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9001",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9002,
+       "at": "2026-11-17T10:00:00.000Z",
+       "endedAt": "2026-11-17T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9002",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9003,
+       "at": "2026-11-11T10:00:00.000Z",
+       "endedAt": "2026-11-11T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9003",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9004,
+       "at": "2026-11-05T10:00:00.000Z",
+       "endedAt": "2026-11-05T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9004",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9005,
+       "at": "2026-10-30T10:00:00.000Z",
+       "endedAt": "2026-10-30T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9005",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9006,
+       "at": "2026-10-24T10:00:00.000Z",
+       "endedAt": "2026-10-24T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9006",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9007,
+       "at": "2026-10-18T10:00:00.000Z",
+       "endedAt": "2026-10-18T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9007",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9008,
+       "at": "2026-10-12T10:00:00.000Z",
+       "endedAt": "2026-10-12T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9008",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9009,
+       "at": "2026-10-06T10:00:00.000Z",
+       "endedAt": "2026-10-06T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9009",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9010,
+       "at": "2026-09-30T10:00:00.000Z",
+       "endedAt": "2026-09-30T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9010",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9011,
+       "at": "2026-09-24T10:00:00.000Z",
+       "endedAt": "2026-09-24T10:08:00.000Z",
+       "event": "issue_comment",
+       "conclusion": "success",
+       "url": "https://github.com/acme/payments-api/actions/runs/9011",
+       "jobs": [
+        {
+         "name": "claude",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Run Claude Code",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    ".github/workflows/nightly-audit.yml": {
+     "status": "complete",
+     "runs": []
+    }
+   },
+   "activity": {
+    "status": "complete",
+    "events": [
+     {
+      "id": 0,
+      "actor": "claude[bot]",
+      "at": "2026-11-29T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 1,
+      "actor": "claude[bot]",
+      "at": "2026-11-23T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 2,
+      "actor": "claude[bot]",
+      "at": "2026-11-17T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 3,
+      "actor": "claude[bot]",
+      "at": "2026-11-11T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 4,
+      "actor": "claude[bot]",
+      "at": "2026-11-05T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 5,
+      "actor": "claude[bot]",
+      "at": "2026-10-30T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 6,
+      "actor": "claude[bot]",
+      "at": "2026-10-24T10:05:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "acme/web",
+   "url": "https://github.com/acme/web",
+   "public": false,
+   "defaultBranch": "main",
+   "defaultPermissions": "read",
+   "secrets": [
+    "ANTHROPIC_API_KEY"
+   ],
+   "orgSecrets": [
+    "RELEASE_BOT_TOKEN",
+    "GEMINI_API_KEY"
+   ],
+   "environments": {},
+   "editors": {},
+   "agentSecrets": [
+    "NPM_TOKEN"
+   ],
+   "agentOrgSecrets": [],
+   "files": {
+    "CODEOWNERS": "* @acme/web-team\n",
+    ".github/workflows/docs.yml": "name: Docs refresh\non:\n  schedule:\n    - cron: '0 6 * * 1'\njobs:\n  update-docs:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n      actions: write\n    steps:\n      - uses: actions/checkout@v4\n      - name: Draft docs\n        env:\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n        run: claude -p \"Update the docs for recent changes\" --permission-mode default --allowedTools \"Read,Edit\"\n      - name: Commit docs\n        run: |\n          git commit -am \"docs: refresh\"\n          git push\n",
+    ".github/workflows/copilot-setup-steps.yml": "on: workflow_dispatch\njobs:\n  copilot-setup-steps:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - run: npm ci\n"
+   },
+   "mcp": {},
+   "history": {
+    ".github/workflows/docs.yml": {
+     "status": "complete",
+     "runs": [
+      {
+       "id": 9000,
+       "at": "2026-11-29T10:00:00.000Z",
+       "endedAt": "2026-11-29T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9000",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9001,
+       "at": "2026-11-19T10:00:00.000Z",
+       "endedAt": "2026-11-19T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9001",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9002,
+       "at": "2026-11-09T10:00:00.000Z",
+       "endedAt": "2026-11-09T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9002",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9003,
+       "at": "2026-10-30T10:00:00.000Z",
+       "endedAt": "2026-10-30T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9003",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9004,
+       "at": "2026-10-20T10:00:00.000Z",
+       "endedAt": "2026-10-20T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9004",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9005,
+       "at": "2026-10-10T10:00:00.000Z",
+       "endedAt": "2026-10-10T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9005",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9006,
+       "at": "2026-09-30T10:00:00.000Z",
+       "endedAt": "2026-09-30T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9006",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 9007,
+       "at": "2026-09-20T10:00:00.000Z",
+       "endedAt": "2026-09-20T10:08:00.000Z",
+       "event": "schedule",
+       "conclusion": "success",
+       "url": "https://github.com/acme/web/actions/runs/9007",
+       "jobs": [
+        {
+         "name": "update-docs",
+         "conclusion": "success",
+         "steps": [
+          {
+           "name": "Run actions/checkout@v4",
+           "conclusion": "success"
+          },
+          {
+           "name": "Draft docs",
+           "conclusion": "success"
+          },
+          {
+           "name": "Commit docs",
+           "conclusion": "success"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "copilotHistory": {
+    "status": "complete",
+    "runs": [
+     {
+      "id": 700,
+      "at": "2026-11-26T14:00:00.000Z",
+      "endedAt": "2026-11-26T14:20:00.000Z",
+      "event": "dynamic",
+      "url": "https://github.com/acme/web/actions/runs/700"
+     },
+     {
+      "id": 701,
+      "at": "2026-11-15T14:00:00.000Z",
+      "endedAt": "2026-11-15T14:20:00.000Z",
+      "event": "dynamic",
+      "url": "https://github.com/acme/web/actions/runs/701"
+     },
+     {
+      "id": 702,
+      "at": "2026-11-04T14:00:00.000Z",
+      "endedAt": "2026-11-04T14:20:00.000Z",
+      "event": "dynamic",
+      "url": "https://github.com/acme/web/actions/runs/702"
+     },
+     {
+      "id": 703,
+      "at": "2026-10-24T14:00:00.000Z",
+      "endedAt": "2026-10-24T14:20:00.000Z",
+      "event": "dynamic",
+      "url": "https://github.com/acme/web/actions/runs/703"
+     },
+     {
+      "id": 704,
+      "at": "2026-10-13T14:00:00.000Z",
+      "endedAt": "2026-10-13T14:20:00.000Z",
+      "event": "dynamic",
+      "url": "https://github.com/acme/web/actions/runs/704"
+     },
+     {
+      "id": 705,
+      "at": "2026-10-02T14:00:00.000Z",
+      "endedAt": "2026-10-02T14:20:00.000Z",
+      "event": "dynamic",
+      "url": "https://github.com/acme/web/actions/runs/705"
+     }
+    ]
+   },
+   "activity": {
+    "status": "complete",
+    "events": [
+     {
+      "id": 0,
+      "actor": "Copilot",
+      "at": "2026-11-26T14:01:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 1,
+      "actor": "Copilot",
+      "at": "2026-11-15T14:01:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 2,
+      "actor": "Copilot",
+      "at": "2026-11-04T14:01:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 3,
+      "actor": "Copilot",
+      "at": "2026-10-24T14:01:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 4,
+      "actor": "Copilot",
+      "at": "2026-10-13T14:01:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     },
+     {
+      "id": 5,
+      "actor": "Copilot",
+      "at": "2026-10-02T14:01:00.000Z",
+      "event": "pull request",
+      "scopes": [
+       "pull-requests",
+       "contents"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

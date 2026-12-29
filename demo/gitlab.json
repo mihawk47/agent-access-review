@@ -1,0 +1,447 @@
+{
+ "schemaVersion": 1,
+ "platform": "gitlab",
+ "scope": "acme-labs",
+ "mode": "api",
+ "collectedAt": "2026-12-01T00:00:00.000Z",
+ "windowDays": 90,
+ "gaps": [],
+ "org": {
+  "groupVariables": [
+   {
+    "group": "acme-labs",
+    "variables": [
+     {
+      "key": "ANTHROPIC_API_KEY",
+      "protected": false,
+      "masked": true,
+      "hidden": false,
+      "environment_scope": "*"
+     },
+     {
+      "key": "GITLAB_ACCESS_TOKEN",
+      "protected": false,
+      "masked": true,
+      "hidden": false,
+      "environment_scope": "*"
+     },
+     {
+      "key": "LOG_LEVEL",
+      "protected": false,
+      "masked": false,
+      "hidden": false,
+      "environment_scope": "*"
+     }
+    ]
+   }
+  ],
+  "accessTokens": [
+   {
+    "name": "gitlab-access-token",
+    "scopes": [
+     "api",
+     "write_repository"
+    ],
+    "accessLevel": 40,
+    "where": "acme-labs"
+   }
+  ]
+ },
+ "repos": [
+  {
+   "name": "acme-labs/billing",
+   "url": "https://gitlab.com/acme-labs/billing",
+   "visibility": "public",
+   "defaultBranch": "main",
+   "ciPath": ".gitlab-ci.yml",
+   "settings": {
+    "jobTokenPush": false,
+    "forkPipelinesInParent": true,
+    "protectMrPipelines": false
+   },
+   "variables": [
+    {
+     "key": "STRIPE_SECRET_KEY",
+     "protected": false,
+     "masked": true,
+     "hidden": false,
+     "environment_scope": "*"
+    },
+    {
+     "key": "SENTRY_AUTH_TOKEN",
+     "protected": false,
+     "masked": true,
+     "hidden": false,
+     "environment_scope": "*"
+    },
+    {
+     "key": "PROD_DB_PASSWORD",
+     "protected": true,
+     "masked": true,
+     "hidden": false,
+     "environment_scope": "*"
+    }
+   ],
+   "protectedBranches": [
+    "main"
+   ],
+   "protectedTags": [],
+   "accessTokens": [],
+   "editors": {
+    ".gitlab-ci.yml": "Sam Okafor"
+   },
+   "members": {
+    "ai-codex-agent-acme-labs": 30
+   },
+   "files": {
+    ".gitlab-ci.yml": "stages: [test, ai, deploy]\n\ntest:\n  stage: test\n  script:\n    - npm test\n    - sentry-cli releases new \"$CI_COMMIT_SHA\" --auth-token \"$SENTRY_AUTH_TOKEN\"\n\nclaude-review:\n  stage: ai\n  image: node:24\n  rules:\n    - if: '$CI_PIPELINE_SOURCE == \"merge_request_event\"'\n    - if: '$CI_PIPELINE_SOURCE == \"web\"'\n    - if: '$CI_PIPELINE_SOURCE == \"api\"'\n  before_script:\n    - npm install -g @anthropic-ai/claude-code @zereight/mcp-gitlab\n  script:\n    - claude -p \"Review this MR: $CI_MERGE_REQUEST_TITLE\" --dangerously-skip-permissions --allowedTools \"mcp__gitlab\"\n\ndeploy:\n  stage: deploy\n  rules:\n    - if: '$CI_COMMIT_BRANCH == \"main\"'\n  script:\n    - ./deploy --db \"$PROD_DB_PASSWORD\" --token \"$GITLAB_ACCESS_TOKEN\"\n"
+   },
+   "mcp": {},
+   "history": {
+    "status": "complete",
+    "runs": [
+     {
+      "id": 1800,
+      "job": "claude-review",
+      "at": "2026-11-30T10:00:00.000Z",
+      "ref": "refs/merge-requests/40/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/500"
+     },
+     {
+      "id": 1801,
+      "job": "claude-review",
+      "at": "2026-11-24T10:00:00.000Z",
+      "ref": "refs/merge-requests/41/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/501"
+     },
+     {
+      "id": 1802,
+      "job": "claude-review",
+      "at": "2026-11-18T10:00:00.000Z",
+      "ref": "refs/merge-requests/42/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/502"
+     },
+     {
+      "id": 1803,
+      "job": "claude-review",
+      "at": "2026-11-12T10:00:00.000Z",
+      "ref": "refs/merge-requests/43/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/503"
+     },
+     {
+      "id": 1804,
+      "job": "claude-review",
+      "at": "2026-11-06T10:00:00.000Z",
+      "ref": "refs/merge-requests/44/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/504"
+     },
+     {
+      "id": 1805,
+      "job": "claude-review",
+      "at": "2026-10-31T10:00:00.000Z",
+      "ref": "refs/merge-requests/45/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/505"
+     },
+     {
+      "id": 1806,
+      "job": "claude-review",
+      "at": "2026-10-25T10:00:00.000Z",
+      "ref": "refs/merge-requests/46/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/506"
+     },
+     {
+      "id": 1807,
+      "job": "claude-review",
+      "at": "2026-10-19T10:00:00.000Z",
+      "ref": "refs/merge-requests/47/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/507"
+     },
+     {
+      "id": 1808,
+      "job": "claude-review",
+      "at": "2026-10-13T10:00:00.000Z",
+      "ref": "refs/merge-requests/48/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/508"
+     },
+     {
+      "id": 1809,
+      "job": "claude-review",
+      "at": "2026-10-07T10:00:00.000Z",
+      "ref": "refs/merge-requests/49/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/509"
+     },
+     {
+      "id": 1810,
+      "job": "claude-review",
+      "at": "2026-10-01T10:00:00.000Z",
+      "ref": "refs/merge-requests/50/head",
+      "tag": false,
+      "event": "merge_request_event",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/billing/-/jobs/510"
+     }
+    ]
+   },
+   "duo": {
+    "available": true,
+    "configured": [
+     {
+      "id": "c1",
+      "enabled": true,
+      "name": "Codex Agent",
+      "type": "THIRD_PARTY_FLOW",
+      "serviceAccount": "ai-codex-agent-acme-labs",
+      "createdBy": "@lee-w",
+      "definition": "injectGatewayToken: true\nimage: node:22\ncommands:\n  - codex exec \"$AI_FLOW_INPUT\"\nvariables:\n  - ADDITIONAL_INSTRUCTIONS\n"
+     }
+    ],
+    "triggers": [
+     {
+      "id": "t1",
+      "description": "Codex",
+      "events": [
+       0,
+       1,
+       2
+      ],
+      "user": "ai-codex-agent-acme-labs",
+      "consumerId": "c1",
+      "active": true,
+      "history": {
+       "status": "complete",
+       "runs": [
+        {
+         "id": "s0",
+         "at": "2026-11-27T10:00:00.000Z",
+         "event": "session"
+        },
+        {
+         "id": "s1",
+         "at": "2026-11-16T10:00:00.000Z",
+         "event": "session"
+        },
+        {
+         "id": "s2",
+         "at": "2026-10-29T10:00:00.000Z",
+         "event": "session"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "acme-labs/infra",
+   "url": "https://gitlab.com/acme-labs/infra",
+   "visibility": "private",
+   "defaultBranch": "main",
+   "ciPath": ".gitlab-ci.yml",
+   "settings": {
+    "jobTokenPush": true,
+    "forkPipelinesInParent": false,
+    "protectMrPipelines": true
+   },
+   "variables": [
+    {
+     "key": "OPENAI_API_KEY",
+     "protected": false,
+     "masked": true,
+     "hidden": false,
+     "environment_scope": "*"
+    },
+    {
+     "key": "VAULT_TOKEN",
+     "protected": true,
+     "masked": true,
+     "hidden": false,
+     "environment_scope": "*"
+    }
+   ],
+   "protectedBranches": [
+    "main",
+    "release/*"
+   ],
+   "protectedTags": [],
+   "accessTokens": [],
+   "editors": {},
+   "members": {
+    "infra-helper": 40
+   },
+   "files": {
+    "CODEOWNERS": "[Platform] @acme-labs/platform\n*\n",
+    ".gitlab-ci.yml": ".codex-base:\n  image: node:22\n  before_script:\n    - npm i -g @openai/codex\n\ndrift-report:\n  extends: .codex-base\n  id_tokens:\n    AWS_ID_TOKEN:\n      aud: https://gitlab.com\n  script:\n    - aws sts assume-role-with-web-identity --web-identity-token \"$AWS_ID_TOKEN\" --role-arn \"$ROLE\" --role-session-name drift\n    - codex exec \"Summarize terraform drift\"\n",
+    ".gitlab/duo/flows/runbook-helper.yaml": "image: node:22-slim\ncommands:\n  - claude -p \"$AI_FLOW_INPUT\" --permission-mode acceptEdits\nvariables:\n  - ANTHROPIC_API_KEY\n"
+   },
+   "mcp": {
+    ".cursor/mcp.json": [
+     {
+      "name": "terraform",
+      "transport": "local",
+      "target": "docker run -i hashicorp/terraform-mcp-server",
+      "envVars": [
+       "TFE_TOKEN"
+      ],
+      "embeddedCredentials": [],
+      "disabled": false
+     }
+    ]
+   },
+   "history": {
+    "status": "complete",
+    "runs": [
+     {
+      "id": 1700,
+      "job": "drift-report",
+      "at": "2026-11-30T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/500"
+     },
+     {
+      "id": 1701,
+      "job": "drift-report",
+      "at": "2026-11-24T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/501"
+     },
+     {
+      "id": 1702,
+      "job": "drift-report",
+      "at": "2026-11-18T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/502"
+     },
+     {
+      "id": 1703,
+      "job": "drift-report",
+      "at": "2026-11-12T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/503"
+     },
+     {
+      "id": 1704,
+      "job": "drift-report",
+      "at": "2026-11-06T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/504"
+     },
+     {
+      "id": 1705,
+      "job": "drift-report",
+      "at": "2026-10-31T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/505"
+     },
+     {
+      "id": 1706,
+      "job": "drift-report",
+      "at": "2026-10-25T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/506"
+     },
+     {
+      "id": 1707,
+      "job": "drift-report",
+      "at": "2026-10-19T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/507"
+     },
+     {
+      "id": 1708,
+      "job": "drift-report",
+      "at": "2026-10-13T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/508"
+     },
+     {
+      "id": 1709,
+      "job": "drift-report",
+      "at": "2026-10-07T10:00:00.000Z",
+      "ref": "main",
+      "tag": false,
+      "event": "schedule",
+      "conclusion": "success",
+      "url": "https://gitlab.com/acme-labs/infra/-/jobs/509"
+     }
+    ]
+   },
+   "duo": {
+    "available": true,
+    "configured": [],
+    "triggers": [
+     {
+      "id": "t2",
+      "description": "Runbook helper",
+      "events": [
+       7
+      ],
+      "configPath": ".gitlab/duo/flows/runbook-helper.yaml",
+      "user": "infra-helper",
+      "active": true,
+      "history": {
+       "status": "complete",
+       "runs": []
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

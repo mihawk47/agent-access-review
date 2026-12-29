@@ -1,0 +1,26 @@
+{
+  "name": "agent-access-review",
+  "version": "0.1.0",
+  "description": "Read-only access review for AI agents in GitHub organizations and GitLab groups",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "agent-access-review": "bin/agent-access-review.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "demo",
+    "README.md"
+  ],
+  "scripts": {
+    "demo": "node bin/agent-access-review.js demo --out review-out",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}
