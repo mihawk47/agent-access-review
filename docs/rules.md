@@ -18,7 +18,7 @@ History is complete, and no run needed a write grant. Unused `contents: write` i
 
 ## shared-secret
 
-A credential is also used by other automation, or it is scoped to a whole organization, group, or instance. Model-provider keys are low unless they are shared with other consumers. Deploy, admin, and forge tokens are high.
+A credential is also used by other automation, or it is scoped to a whole organization, group, instance, workspace, or project. Model-provider keys are low unless they are shared with other consumers. Deploy, admin, and forge tokens are high.
 
 ## no-owner
 
@@ -26,7 +26,7 @@ No CODEOWNERS entry and no identifiable last editor. Local scans skip this rule 
 
 ## exposed-credentials
 
-GitLab injects every in-scope CI/CD variable into a job. A credential the job never references is still available to it. Unprotected credentials are high.
+GitLab injects every in-scope CI/CD variable into a job. Bitbucket injects workspace and repository variables into a pipeline step. An Azure DevOps variable group injects every variable in the group into a pipeline that links it. A credential the job never references is still available to it. Unprotected credentials are high.
 
 ## weakened-safeguards
 

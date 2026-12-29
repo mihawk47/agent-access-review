@@ -1,0 +1,27 @@
+# Copy to azure-pipelines.yml in a project that can read the organization.
+# Store a read-only PAT as the secret variable AZURE_DEVOPS_TOKEN.
+schedules:
+  - cron: '0 6 * * 1'
+    displayName: Weekly agent access review
+    branches:
+      include: [main]
+    always: true
+
+trigger: none
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '22'
+  - script: npm ci
+  - script: node bin/agent-access-review.js azure --org "$(ORG)" --out review-out --fail-on high
+    env:
+      AZURE_DEVOPS_TOKEN: $(AZURE_DEVOPS_TOKEN)
+      ORG: $(ORG)
+  - publish: review-out
+    artifact: agent-access-review
+    condition: always()

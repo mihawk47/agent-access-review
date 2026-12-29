@@ -1,0 +1,14 @@
+# Copy to bitbucket-pipelines.yml in a repository that can read the workspace.
+# Store a read-only token as the secured repository variable BITBUCKET_TOKEN.
+# If the token is an Atlassian API token, also store BITBUCKET_EMAIL.
+pipelines:
+  custom:
+    agent-access-review:
+      - step:
+          name: Agent access review
+          image: node:22
+          script:
+            - npm ci
+            - node bin/agent-access-review.js bitbucket --workspace "$BITBUCKET_WORKSPACE" --out review-out --fail-on high
+          artifacts:
+            - review-out/**

@@ -31,14 +31,14 @@ export function propose(a, days) {
         if (g.fixed) kept.push({ target: g.name, reason: 'This grant is fixed by the platform or generated config.' });
         else add(g, WRITE_ONLY.has(g.name) ? 'remove' : 'downgrade', WRITE_ONLY.has(g.name) ? 'none' : 'read', conf, g.evidence);
       } else if (g.kind === 'secret' || g.kind === 'oidc') {
-        if (a.platform === 'gitlab' && g.kind === 'secret') {
+        if (['gitlab', 'bitbucket', 'azure'].includes(a.platform) && g.kind === 'secret') {
           if (g.referenced === false && conf === 'inferred') add(g, 'isolate', 'not exposed', conf, `${g.evidence} Scope it to the environments of the jobs that use it.`);
           else if (g.referenced && g.usage === 'used' && g.protected === false && a.target?.allRunsProtected) add(g, 'protect', 'protected', 'high', 'Every run was on a protected ref, so the variable can be protected.');
           else if (g.usage === 'unused' && g.referenced && !g.protected) add(g, 'remove', 'removed', 'high', g.evidence);
         } else if (g.usage === 'unused' && !g.fixed) add(g, 'remove', 'removed', 'high', g.evidence);
       }
     }
-    if (a.kind === 'ci-job') {
+    if (a.kind === 'ci-job' || a.kind === 'pipeline-step' || a.kind === 'pipeline') {
       const unused = a.triggers.filter((t) => t.usage === 'unused').map((t) => t.event);
       const used = a.triggers.filter((t) => t.usage === 'used').map((t) => t.event);
       if (unused.length && used.length && !a.triggers.some((t) => t.usage === 'unknown')) {
@@ -111,8 +111,8 @@ export function evaluatePolicy(a, policy) {
     if (g) changes.push({ grant: g.id, action: 'remove' }); else errors.push(`Unknown secret: ${n}`);
   }
   if (policy.allowed_pipeline_sources) {
-    if (a.kind === 'ci-job') changes.push({ action: 'restrict-triggers', to: policy.allowed_pipeline_sources });
-    else errors.push('allowed_pipeline_sources applies only to GitLab CI jobs');
+    if (['ci-job', 'pipeline-step', 'pipeline'].includes(a.kind)) changes.push({ action: 'restrict-triggers', to: policy.allowed_pipeline_sources });
+    else errors.push('allowed_pipeline_sources applies only to CI jobs and pipeline steps');
   }
   return { agent: a.id, history: a.usage.status, ...evaluate(a, changes), errors };
 }

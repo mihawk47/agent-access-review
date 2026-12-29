@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # After the first run, keep the previous review.json and add --previous previous-review/review.json
       - run: node bin/agent-access-review.js github --org "$ORG" --cache .cache/agent-access-review --out review-out --fail-on high
         env:
           GITHUB_TOKEN: ${{ secrets.AGENT_REVIEW_TOKEN }}

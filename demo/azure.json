@@ -1,0 +1,71 @@
+{
+ "schemaVersion": 1,
+ "platform": "azure",
+ "scope": "acme/payments",
+ "mode": "api",
+ "collectedAt": "2026-12-01T00:00:00.000Z",
+ "windowDays": 90,
+ "gaps": [
+  {
+   "scope": "acme/payments",
+   "what": "GitHub Copilot app sessions",
+   "reason": "Azure DevOps does not expose Copilot agent sessions. Those actions appear as the signed-in user."
+  }
+ ],
+ "org": {},
+ "repos": [
+  {
+   "name": "acme/payments/api",
+   "project": "acme/payments",
+   "url": "https://dev.azure.com/acme/payments/_git/api",
+   "visibility": "private",
+   "defaultBranch": "main",
+   "files": {
+    "azure-pipelines.yml": "pr: ['*']\nvariables:\n  - group: prod\nsteps:\n  - script: claude -p \"Review $(System.PullRequest.Title)\" --dangerously-skip-permissions\n  - task: AzureCLI@2\n    inputs:\n      azureSubscription: prod-sub\n"
+   },
+   "mcp": {},
+   "editors": {
+    "azure-pipelines.yml": "Amy"
+   },
+   "variableGroups": [
+    {
+     "name": "prod",
+     "shared": true,
+     "variables": [
+      {
+       "name": "ANTHROPIC_API_KEY",
+       "secret": true
+      },
+      {
+       "name": "DB_PASSWORD",
+       "secret": true
+      }
+     ]
+    }
+   ],
+   "serviceConnections": [
+    {
+     "name": "prod-sub",
+     "type": "azurerm"
+    }
+   ],
+   "policies": {
+    "creatorVoteCounts": true,
+    "blockLastPusher": false,
+    "resetOnPush": false
+   },
+   "history": {
+    "azure-pipelines.yml": {
+     "status": "complete",
+     "runs": [
+      {
+       "id": 4,
+       "at": "2026-11-25T10:00:00.000Z",
+       "event": "pull-request"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

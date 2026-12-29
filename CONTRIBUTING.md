@@ -15,7 +15,8 @@ npm run demo
 ## Where changes go
 
 - `src/catalog.js`: recognized actions, CLIs, images, apps, and GitLab templates. Most new agents belong here.
-- `src/github/` and `src/gitlab/`: collection and analysis for each platform.
+- `src/github/`, `src/gitlab/`, `src/bitbucket/`, and `src/azure/`: collection and analysis for each platform.
+- `src/drift.js`: comparison of two review results.
 - `src/review.js` and `src/propose.js`: findings and proposed policies.
 - `src/report/`: HTML, JSON, and SARIF output.
 - `docs/architecture.md` and `docs/rules.md`: how the review is put together and what each finding means.
