@@ -2,6 +2,7 @@ import { analyzeAzure } from './azure/analyze.js';
 import { analyzeBitbucket } from './bitbucket/analyze.js';
 import { analyzeGithub } from './github/analyze.js';
 import { analyzeGitlab } from './gitlab/analyze.js';
+import { matchCatalog } from './mcp-catalog.js';
 import { plural } from './model.js';
 import { propose } from './propose.js';
 import { arr, hash, isForgeToken, isModelKey, uniq } from './util.js';
@@ -17,13 +18,14 @@ export const RULES = {
   'idle-agent': { title: 'Agent did not run in the review window', help: 'Confirm the agent is still needed or remove it.' },
   'embedded-credential': { title: 'Credential is stored in an MCP config', help: 'Rotate the credential and load it from the environment.' },
   'local-only-mcp': { title: 'MCP server is configured only on this machine or project', help: 'Confirm the server is approved, and commit or remove project configs that should be shared.' },
+  'unapproved-mcp': { title: 'MCP server is not in the approved catalog', help: 'Remove the server, or add its name and target to the approved catalog after review.' },
 };
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 
 const live = (g) => g.scope !== 'missing';
 const isWrite = (g) => g.write && g.kind !== 'oidc';
 
-export function review(snapshots, { now } = {}) {
+export function review(snapshots, { now, catalog } = {}) {
   const list = arr(snapshots);
   const agents = [];
   const mcp = [];
@@ -82,6 +84,15 @@ export function review(snapshots, { now } = {}) {
     const message = `MCP server "${s.name}" is configured only for ${s.project || 'one project'} and was not seen in a repository scan.`;
     findings.push({ id: hash(`${s.path}|${s.name}|local`), rule: 'local-only-mcp', severity: 'low', title: RULES['local-only-mcp'].title, agentId: null, platform: s.platform, repo: s.project || s.repo, path: s.path, line: 1, message, evidence: [s.target].filter(Boolean) });
   }
+  if (catalog) {
+    for (const s of mcp) {
+      const hit = matchCatalog(s, catalog);
+      s.approval = hit.approved ? 'approved' : 'unapproved';
+      s.catalogOwner = hit.owner;
+      if (hit.approved) continue;
+      findings.push({ id: hash(`${s.path}|${s.name}|${s.target}|unapproved`), rule: 'unapproved-mcp', severity: 'medium', title: RULES['unapproved-mcp'].title, agentId: null, platform: s.platform, repo: s.project || s.repo, path: s.path, line: 1, message: hit.reason, evidence: [s.target].filter(Boolean) });
+    }
+  }
   findings.sort((x, y) => SEVERITIES.indexOf(x.severity) - SEVERITIES.indexOf(y.severity));
   const bySev = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
   return {
@@ -91,6 +102,7 @@ export function review(snapshots, { now } = {}) {
       byPlatform: Object.fromEntries([...new Set(sources.map((s) => s.platform))].map((p) => [p, { agents: agents.filter((a) => a.platform === p).length, findings: findings.filter((f) => f.platform === p).length }])),
     },
     disclaimer: 'This review describes configured access and observed activity. An agent with no findings has not been certified safe.',
+    catalog: catalog ? { path: catalog.path, servers: catalog.servers.length } : null,
     agents, mcpServers: mcp, findings, gaps,
   };
 }

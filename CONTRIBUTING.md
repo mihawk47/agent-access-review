@@ -16,6 +16,8 @@ npm run demo
 
 - `src/catalog.js`: recognized actions, CLIs, images, apps, GitLab templates, and MCP config paths. Most new agents belong here.
 - `src/mcp-inventory.js`: local MCP inventory for the current user and project roots.
+- `src/mcp-catalog.js`: approved MCP catalog matching.
+- `src/cli.js`: terminal output for reviews, agent search, inventory, and catalog commands.
 - `src/github/`, `src/gitlab/`, `src/bitbucket/`, and `src/azure/`: collection and analysis for each platform.
 - `src/drift.js`: comparison of two review results.
 - `src/review.js` and `src/propose.js`: findings and proposed policies.
