@@ -21,13 +21,16 @@ export function includesOf(doc) {
   });
 }
 
+/** Key under which a file fetched from another project is stored. */
+export const remoteKey = (inc) => `${inc.project}//${inc.file}@${inc.ref || 'HEAD'}`;
+
 export const templateFor = (inc) => GITLAB_TEMPLATES.find((t) => t.project === inc.project && t.files.includes(inc.file));
 
 /** Resolve local includes from `files`. Returns the merged doc and the includes left unresolved. */
 export function loadConfig(path, files) {
   const unresolved = [];
   const seen = new Set();
-  const load = (p, depth) => {
+  const load = (p, depth, home = null) => {
     if (seen.has(p) || depth > 20) return {};
     seen.add(p);
     const doc = parseYaml(files[p]);
@@ -35,10 +38,13 @@ export function loadConfig(path, files) {
     let acc = {};
     for (const inc of includesOf(doc)) {
       if (inc.local) {
-        const matches = inc.local.includes('*') ? Object.keys(files).filter((f) => globToRegex(inc.local).test(f)).sort() : files[inc.local] != null ? [inc.local] : [];
+        // A local include inside a file from another project refers to that project.
+        const key = (f) => (home ? `${home.project}//${f}@${home.ref}` : f);
+        const matches = inc.local.includes('*') ? Object.keys(files).filter((f) => globToRegex(key(inc.local)).test(f)).sort() : files[key(inc.local)] != null ? [key(inc.local)] : [];
         if (!matches.length) unresolved.push(inc);
-        for (const m of matches) acc = merge(acc, load(m, depth + 1));
-      } else unresolved.push(inc);
+        for (const m of matches) acc = merge(acc, load(m, depth + 1, home));
+      } else if (inc.project && files[remoteKey(inc)] != null) acc = merge(acc, load(remoteKey(inc), depth + 1, { project: inc.project, ref: inc.ref || 'HEAD' }));
+      else unresolved.push(inc);
     }
     const { include, ...rest } = doc;
     return merge(acc, rest);

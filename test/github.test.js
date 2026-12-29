@@ -116,3 +116,26 @@ test('copilot, apps, and agentic workflows', () => {
 test('invalid yaml is reported as a gap', () => {
   assert.equal(review(snap('a: [')).gaps.length, 1);
 });
+
+test('reusable workflows are reviewed through the caller', () => {
+  const caller = 'on: issues\njobs:\n  call:\n    permissions: { contents: write, issues: write }\n    secrets: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }\n    uses: ./.github/workflows/agent.yml\n';
+  const callee = 'on: workflow_call\njobs:\n  think:\n    runs-on: ubuntu-latest\n    permissions: { contents: read, issues: write }\n    steps:\n      - name: go\n        uses: google-github-actions/run-gemini-cli@v0\n        with: { gemini_api_key: "${{ secrets.GEMINI_API_KEY }}", prompt: hi }\n';
+  const s = snap(caller, {
+    files: { [P]: caller, '.github/workflows/agent.yml': callee },
+    secrets: ['GEMINI_API_KEY'],
+    history: { [P]: { status: 'complete', runs: [{ id: 1, at: '2026-11-01T10:00:00Z', endedAt: '2026-11-01T10:10:00Z', event: 'issues', jobs: [{ name: 'call / think', conclusion: 'success', steps: [{ name: 'go', conclusion: 'success' }] }] }] } },
+  });
+  const r = review(s);
+  assert.equal(r.agents.length, 1);
+  assert.match(r.agents[0].name, /call \/ think/);
+  assert.equal(r.agents[0].path, '.github/workflows/agent.yml');
+  assert.equal(r.agents[0].grants.find((g) => g.name === 'issues').level, 'write');
+  assert.equal(r.agents[0].grants.find((g) => g.name === 'GEMINI_API_KEY').usage, 'used');
+  assert.equal(r.agents[0].triggers[0].event, 'issues');
+});
+
+test('a missing called workflow is a data gap', () => {
+  const caller = 'on: push\njobs:\n  call:\n    uses: acme/shared/.github/workflows/agent.yml@v1\n';
+  const r = review(snap(caller));
+  assert.ok(r.gaps.some((g) => /Called workflow/.test(g.reason)));
+});

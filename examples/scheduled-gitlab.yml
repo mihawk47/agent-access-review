@@ -1,0 +1,17 @@
+# Copy into .gitlab-ci.yml, or include it from a project that can read the group.
+# Store a read-only token as the masked CI/CD variable AGENT_REVIEW_TOKEN.
+agent-access-review:
+  image: node:22
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  script:
+    - npm ci
+    - node bin/agent-access-review.js gitlab --group "$REVIEW_GROUP" --out review-out --fail-on high
+  variables:
+    REVIEW_GROUP: acme
+    GITLAB_TOKEN: $AGENT_REVIEW_TOKEN
+  artifacts:
+    when: always
+    paths:
+      - review-out

@@ -4,7 +4,7 @@ import { isMcpFile, summarizeMcp } from '../mcp.js';
 import { CODEOWNERS_PATHS } from '../owners.js';
 import { arr, daysAgo, globToRegex, mapLimit, parseYaml, redact, uniq } from '../util.js';
 import { findAgentJobs, isFlowFile } from './analyze.js';
-import { includesOf } from './config.js';
+import { includesOf, remoteKey } from './config.js';
 
 // Keep metadata only. The API returns values; they are dropped here and never stored.
 const varMeta = (v) => ({ key: v.key, protected: Boolean(v.protected), masked: Boolean(v.masked), hidden: Boolean(v.hidden), environment_scope: v.environment_scope || '*' });
@@ -101,7 +101,7 @@ export async function collectGitlab({ group, projects: only, all = false, token,
       }
     } catch (e) {
       duoFailures++;
-      if (duoFailures === 1) gap(snap.scope, 'GitLab Duo agents and flows', `${e.message} (first seen on ${path})`);
+      if (duoFailures === 1) gap(snap.scope, 'GitLab Duo agents and flows', `${e.message} (first seen on ${path}). Duo Agent Platform needs GitLab 18.3 or later for flow triggers and 18.2 or later for catalog items; self-managed support starts at 18.4 and is generally available from 18.8.`);
     }
     repo.duo = out;
   }
@@ -180,6 +180,23 @@ export async function collectGitlab({ group, projects: only, all = false, token,
               for (const f of matches) {
                 if (repo.files[f] == null) { await fetchInto(f); queue.push(f); }
               }
+            }
+            // Files from other projects the token can read. Their own local includes resolve within that project only.
+            for (const i of incs.filter((x) => x.project && x.file && repo.files[remoteKey(x)] == null)) {
+              const key = remoteKey(i);
+              try {
+                repo.files[key] = redact(await api.text(`/projects/${E(i.project)}/repository/files/${E(i.file)}/raw?ref=${E(i.ref || 'HEAD')}`));
+                queue.push(key);
+                // Its local includes live in that project; fetch them under the same key scheme.
+                let inner = [];
+                try { inner = includesOf(parseYaml(repo.files[key])).filter((x) => x.local && !x.local.includes('*')); } catch { /* skip */ }
+                for (const l of inner.slice(0, 20)) {
+                  const ref = i.ref || 'HEAD';
+                  const lk = `${i.project}//${l.local}@${ref}`;
+                  if (repo.files[lk] != null) continue;
+                  try { repo.files[lk] = redact(await api.text(`/projects/${E(i.project)}/repository/files/${E(l.local)}/raw?ref=${E(ref)}`)); queue.push(lk); } catch { /* reported by the analyzer as unresolved */ }
+                }
+              } catch (err) { gap(name, `CI include ${i.project}/${i.file}`, err); }
             }
           }
         }

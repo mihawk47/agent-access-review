@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { fileCache } from '../src/cache.js';
 import { collectGithub } from '../src/github/collect.js';
 import { collectGitlab } from '../src/gitlab/collect.js';
 import { createClient } from '../src/http.js';
+import { writeOutputs } from '../src/report/index.js';
 import { review } from '../src/review.js';
 
 const now = '2026-12-01T00:00:00Z';
@@ -64,6 +69,54 @@ test('github collector', async () => {
   assert.equal(r.agents[0].usage.runs, 1);
 });
 
+test('github collector fetches a called workflow and reuses cached job details', async () => {
+  const R = '/repos/o/r';
+  const token = 'ghp_' + 'a'.repeat(36);
+  const calls = [];
+  const routes = {
+    '/repos/o/r': { full_name: 'o/r', default_branch: 'main', private: false, html_url: 'https://github.com/o/r' },
+    [`${R}/git/trees/main`]: { tree: ['.github/workflows/call.yml', '.github/workflows/agent.yml'].map((p) => ({ path: p, type: 'blob' })) },
+    [`${R}/contents/.github/workflows/call.yml`]: `on: push\njobs:\n  call:\n    uses: ./.github/workflows/agent.yml\n    secrets: inherit\n# ${token}\n`,
+    [`${R}/contents/.github/workflows/agent.yml`]: 'on: workflow_call\njobs:\n  think:\n    steps:\n      - name: go\n        uses: openai/codex-action@v1\n',
+    [`${R}/actions/workflows`]: { workflows: [{ id: 1, path: '.github/workflows/call.yml' }, { id: 2, path: '.github/workflows/agent.yml' }] },
+    [`${R}/commits`]: [{ author: { login: 'amy', type: 'User' } }],
+    [`${R}/actions/permissions/workflow`]: { default_workflow_permissions: 'read' },
+    [`${R}/actions/secrets`]: { secrets: [] },
+    [`${R}/actions/organization-secrets`]: { secrets: [] },
+    [`${R}/environments`]: { environments: [] },
+    [`${R}/actions/workflows/1/runs`]: { workflow_runs: [{ id: 5, created_at: '2026-11-20T00:00:00Z', event: 'push', conclusion: 'success' }] },
+    [`${R}/actions/runs/5/jobs`]: { jobs: [{ name: 'call / think', conclusion: 'success', steps: [{ name: 'go', conclusion: 'success' }] }] },
+    [`${R}/issues`]: [], [`${R}/issues/comments`]: [], [`${R}/pulls/comments`]: [],
+  };
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aar-cache-'));
+  const cache = fileCache(cacheDir);
+  const s = await collectGithub({ repos: ['o/r'], token: 't', now, fetchImpl: fake(routes, calls), cache });
+  assert.ok(!JSON.stringify(s).includes(token));
+  assert.equal(review(s).agents.length, 1);
+  const jobs = calls.filter((c) => c.path.endsWith('/actions/runs/5/jobs')).length;
+  assert.equal(jobs, 1);
+  calls.length = 0;
+  await collectGithub({ repos: ['o/r'], token: 't', now, fetchImpl: fake(routes, calls), cache });
+  assert.equal(calls.filter((c) => c.path.endsWith('/actions/runs/5/jobs')).length, 0);
+
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'aar-out-'));
+  writeOutputs(review(s), out);
+  for (const f of ['review.json', 'findings.sarif', 'report.html']) {
+    assert.ok(!fs.readFileSync(path.join(out, f), 'utf8').includes(token), f);
+  }
+});
+
+test('github enterprise gaps name missing endpoints', async () => {
+  const routes = {
+    '/api/v3/orgs/o/repos': [{ full_name: 'o/r', default_branch: 'main', private: true, html_url: 'https://ghes.example/o/r' }],
+    '/api/v3/repos/o/r/git/trees/main': { tree: [] },
+  };
+  const s = await collectGithub({ org: 'o', token: 't', apiUrl: 'https://ghes.example/api/v3', now, fetchImpl: fake(routes) });
+  assert.ok(s.gaps.some((g) => g.what === 'GitHub Enterprise Server'));
+  assert.ok(s.gaps.some((g) => g.what === 'Copilot cloud agent policy'));
+  assert.ok(s.gaps.some((g) => g.what === 'installed GitHub Apps'));
+});
+
 test('gitlab collector drops variable values', async () => {
   const B = '/api/v4/projects/7';
   const proj = { id: 7, path_with_namespace: 'g/p', namespace: { kind: 'group' }, default_branch: 'main', visibility: 'private', ci_push_repository_for_job_token_allowed: false };
@@ -109,4 +162,29 @@ test('gitlab collector drops variable values', async () => {
   const g = review(s2).agents[0].grants.find((x) => x.name === 'INSTANCE_DEPLOY_KEY');
   assert.equal(g.scope, 'instance');
   await assert.rejects(collectGitlab({ all: true, token: 't', now, fetchImpl: fake({ ...inst, '/api/v4/user': { username: 'amy', is_admin: false } }) }), /administrator/);
+});
+
+test('gitlab collector follows a project include when merged config fails', async () => {
+  const B = '/api/v4/projects/7';
+  const proj = { id: 7, path_with_namespace: 'g/p', namespace: { kind: 'group' }, default_branch: 'main', visibility: 'private' };
+  const routes = {
+    '/api/v4/groups/g/projects': [proj],
+    '/api/v4/groups/g/variables': [],
+    [B]: proj,
+    [`${B}/repository/tree`]: [{ path: '.gitlab-ci.yml', type: 'blob' }],
+    [`${B}/repository/files/.gitlab-ci.yml/raw`]: 'include:\n  - project: acme/ci\n    file: agents.yml\n    ref: v1\n',
+    [`${B}/ci/lint`]: new Response('{"message":"Forbidden"}', { status: 403 }),
+    '/api/v4/projects/acme/ci/repository/files/agents.yml/raw': 'ai:\n  script:\n    - claude -p hi\n',
+    [`${B}/variables`]: [],
+    [`${B}/repository/commits`]: [],
+    [`${B}/protected_branches`]: [],
+    [`${B}/protected_tags`]: [],
+    [`${B}/access_tokens`]: [],
+    [`${B}/jobs`]: [],
+    [`${B}/pipelines`]: [],
+    '/api/graphql': { data: { project: { aiFlowTriggers: { nodes: [] } }, aiCatalogConfiguredItems: { nodes: [] } } },
+  };
+  const s = await collectGitlab({ group: 'g', token: 't', now, fetchImpl: fake(routes), duo: false });
+  assert.ok(s.repos[0].files['acme/ci//agents.yml@v1']);
+  assert.equal(review(s).agents[0].vendor, 'Claude Code');
 });

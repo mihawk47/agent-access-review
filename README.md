@@ -14,6 +14,8 @@ npm run demo          # fictional GitHub org and GitLab group
 open review-out/report.html
 ```
 
+From a clone, `npm link` puts `agent-access-review` on your PATH. After the package is published, `npx agent-access-review demo` will do the same without a clone.
+
 ## Usage
 
 Run `npm link` in the clone to put `agent-access-review` on your PATH, or call `node bin/agent-access-review.js` directly.
@@ -22,6 +24,8 @@ Run `npm link` in the clone to put `agent-access-review` on your PATH, or call `
 # GitHub organization, or single repositories
 GITHUB_TOKEN=... agent-access-review github --org acme
 GITHUB_TOKEN=... agent-access-review github --repo acme/api
+# GitHub Enterprise Server
+GITHUB_TOKEN=... agent-access-review github --org acme --url https://github.example.com/api/v3
 
 # GitLab group (including subgroups), or single projects
 GITLAB_TOKEN=... agent-access-review gitlab --group acme
@@ -49,7 +53,11 @@ To test your own edit of a proposed policy against past runs:
 agent-access-review evaluate gh.snapshot.json review-out/proposals/<agent>.yml
 ```
 
-Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--no-duo`, `--fail-on <severity>`.
+Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--no-duo`, `--fail-on <severity>`.
+
+`--cache` stores job details of finished GitHub runs. Those records do not change, so a later review can skip fetching them again.
+
+Scheduled reviews: copy `examples/scheduled-github.yml` or `examples/scheduled-gitlab.yml`.
 
 ### Output
 
@@ -64,7 +72,7 @@ Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--no-duo`, `--fa
 
 | | GitHub | GitLab |
 | --- | --- | --- |
-| CI agents | Actions workflows and GitHub Agentic Workflows | CI/CD jobs, including merged includes |
+| CI agents | Actions workflows, reusable workflows, and GitHub Agentic Workflows | CI/CD jobs, including merged includes and includes from other projects |
 | Hosted agents | Copilot cloud agent, installed AI GitHub Apps | Duo flows and external agents |
 | Config | MCP server configs in repositories | Same |
 
@@ -97,9 +105,9 @@ Proposals are generated only from complete history. Grants with uncertain use ar
 
 Use read-only credentials. Anything the token cannot read is listed as a data gap in the report.
 
-**GitHub.** A fine-grained token with read access to Contents, Metadata, Actions, Secrets, Environments, Issues, and Pull requests, plus the organization permissions Administration and Copilot agent settings. Listing installed apps requires an organization owner. A classic token needs `repo` and `read:org`.
+**GitHub.** A fine-grained token with read access to Contents, Metadata, Actions, Secrets, Environments, Issues, and Pull requests, plus the organization permissions Administration and Copilot agent settings. Listing installed apps requires an organization owner. A classic token needs `repo` and `read:org`. On GitHub Enterprise Server, pass `--url https://<host>/api/v3`. Endpoints that server does not provide are listed as gaps.
 
-**GitLab.** A token with `read_api`. Project variables need the Maintainer role and group variables need Owner. `--all` needs a GitLab administrator, who can read every project, group, and instance CI/CD variable. Duo data comes from experimental GraphQL fields; if they are unavailable, that is recorded as a gap.
+**GitLab.** A token with `read_api`. Project variables need the Maintainer role and group variables need Owner. `--all` needs a GitLab administrator, who can read every project, group, and instance CI/CD variable. Duo data comes from experimental GraphQL fields: `aiCatalogConfiguredItems` from GitLab 18.2 and `aiFlowTriggers` from 18.3. Self-managed Duo Agent Platform starts at 18.4 and is generally available from 18.8. If those fields are unavailable, that is recorded as a gap.
 
 ## Handling of secrets
 
@@ -115,9 +123,6 @@ GitLab's API returns CI/CD variable values. The collector discards them immediat
 
 ## Contributing
 
-- `src/catalog.js`: recognized actions, CLIs, images, apps, and templates. Most additions go here.
-- `src/github/`, `src/gitlab/`: collection and analysis per platform.
-- `src/review.js`, `src/propose.js`: shared findings and proposals.
-- `src/report/`: HTML and SARIF output.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and [docs/rules.md](docs/rules.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 Run `npm test`. After editing `scripts/make-demo.js`, run `node scripts/make-demo.js`.

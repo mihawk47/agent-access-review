@@ -4,6 +4,21 @@
   "description": "Read-only access review for AI agents in GitHub organizations and GitLab groups",
   "type": "module",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mihawk47/agent-access-review.git"
+  },
+  "homepage": "https://github.com/mihawk47/agent-access-review#readme",
+  "bugs": {
+    "url": "https://github.com/mihawk47/agent-access-review/issues"
+  },
+  "keywords": [
+    "github",
+    "gitlab",
+    "ai-agents",
+    "access-review",
+    "security"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -14,8 +29,15 @@
     "bin",
     "src",
     "demo",
-    "README.md"
+    "docs",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "demo": "node bin/agent-access-review.js demo --out review-out",
     "test": "node --test test/*.test.js"

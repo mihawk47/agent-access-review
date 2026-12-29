@@ -1,0 +1,30 @@
+# Copy to .github/workflows/agent-access-review.yml in a repository that can read the organization.
+# Store a read-only token as the AGENT_REVIEW_TOKEN secret.
+name: Agent access review
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node bin/agent-access-review.js github --org "$ORG" --cache .cache/agent-access-review --out review-out --fail-on high
+        env:
+          GITHUB_TOKEN: ${{ secrets.AGENT_REVIEW_TOKEN }}
+          ORG: ${{ github.repository_owner }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-access-review
+          path: review-out

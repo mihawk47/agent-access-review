@@ -67,14 +67,65 @@ function defaultStepName(s) {
   return `Run ${str(s.run).trim().split('\n')[0]}`;
 }
 
+/** Split `owner/repo/path@ref` or `./path@ref` into its parts. */
+export function parseCallee(uses) {
+  const m = /^(\.\/|[\w.-]+\/[\w.-]+\/)([^@\s]+\.ya?ml)(?:@(\S+))?$/.exec(str(uses));
+  return m ? { local: m[1] === './', repo: m[1] === './' ? null : m[1].slice(0, -1), path: m[2], ref: m[3] || null } : null;
+}
+
+/** Key under which a called workflow is stored in repo.files. */
+export const calleeKey = (callerRepo, c) => (c.local ? c.path : `${c.repo}/${c.path}@${c.ref || 'HEAD'}`);
+
+/** Permissions a called workflow's jobs receive: the caller's grant, capped by the callee's own declaration. */
+function calledPerms(caller, callee) {
+  const a = normalizePerms(caller);
+  const b = normalizePerms(callee);
+  if (!a) return b;
+  if (!b) return a;
+  const rank = { read: 1, write: 2 };
+  return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (rank[a[k]] || 0) >= (rank[v] || 0) ? v : a[k]]).filter(([, v]) => v));
+}
+
+/**
+ * Jobs of a called workflow, presented as jobs of the caller. The caller's triggers decide who can start them,
+ * and the caller's history records them as "<caller job> / <called job>".
+ */
+function calledJobs(callerId, callerJob, callerPerms, repo, files, depth, callerName = callerId) {
+  const c = parseCallee(callerJob.uses);
+  const text = c && files[calleeKey(repo.name, c)];
+  if (!text || depth > 3) return [];
+  let doc;
+  try { doc = parseYaml(text); } catch { return []; }
+  if (!isObj(doc?.jobs)) return [];
+  const passed = callerJob.secrets === 'inherit' ? 'inherit' : isObj(callerJob.secrets) ? uniq([...Object.keys(callerJob.secrets).map((k) => k.toUpperCase()), ...secretRefs(callerJob.secrets)]) : [];
+  const out = [];
+  for (const [id, j] of Object.entries(doc.jobs)) {
+    if (!isObj(j)) continue;
+    const shown = `${callerName} / ${str(j.name || id)}`;
+    if (j.uses) { out.push(...calledJobs(`${callerId}/${id}`, j, calledPerms(callerJob.permissions ?? callerPerms, doc.permissions), repo, files, depth + 1, shown)); continue; }
+    const steps = expandSteps(j.steps, files).map((s) => ({ ...s, _agent: flat([s]).map(stepAgent).find(Boolean) || null }));
+    const job = { ...j, name: shown, permissions: calledPerms(callerJob.permissions ?? callerPerms, j.permissions ?? doc.permissions) ?? undefined };
+    out.push({
+      id: `${callerId}/${id}`, job, steps, agents: steps.filter((s) => s._agent),
+      calledFrom: { path: c.local ? c.path : `${c.repo}/${c.path}`, local: c.local, text, env: doc.env, secretsInherit: passed === 'inherit', passedSecrets: passed === 'inherit' ? [] : passed },
+    });
+  }
+  return out;
+}
+
 /** Parse a workflow into the agent jobs it contains. Returns null when there are none. */
-export function inspectWorkflow(path, text, files = {}) {
+export function inspectWorkflow(path, text, files = {}, repo = { name: '' }, gaps = null) {
   if (path === COPILOT_SETUP) return null;
   const doc = parseYaml(text);
   if (!isObj(doc) || !isObj(doc.jobs)) return null;
-  const jobs = Object.entries(doc.jobs).filter(([, j]) => isObj(j)).map(([id, j]) => {
+  const jobs = Object.entries(doc.jobs).filter(([, j]) => isObj(j)).flatMap(([id, j]) => {
+    if (j.uses) {
+      const c = parseCallee(j.uses);
+      if (gaps && (!c || files[calleeKey(repo.name, c)] == null)) gaps.push({ scope: repo.name, what: path, reason: `Called workflow ${j.uses} could not be read; agents inside it are not reviewed.` });
+      return calledJobs(id, j, doc.permissions, repo, files, 1, str(j.name || id));
+    }
     const steps = expandSteps(j.steps, files).map((s) => ({ ...s, _agent: flat([s]).map(stepAgent).find(Boolean) || null }));
-    return { id, job: j, steps, agents: steps.filter((s) => s._agent) };
+    return [{ id, job: j, steps, agents: steps.filter((s) => s._agent) }];
   });
   const wf = { path, text, doc, on: triggersOf(doc.on), jobs };
   if (path.endsWith('.lock.yml') && (/^# gh-aw-metadata:/m.test(text) || (doc.jobs.agent && doc.jobs.activation))) {
@@ -240,8 +291,8 @@ function extraPerms(v) {
 
 function analyzeJob(repo, wf, j) {
   const { perms, source } = jobPerms(wf, j.job, repo);
-  const env = { ...(wf.doc.env || {}), ...(j.job.env || {}) };
-  const ambient = JSON.stringify([wf.doc.env, j.job.env, j.job.container, j.job.services]);
+  const env = { ...((j.calledFrom ? j.calledFrom.env : wf.doc.env) || {}), ...(j.job.env || {}) };
+  const ambient = JSON.stringify([j.calledFrom ? j.calledFrom.env : wf.doc.env, j.job.env, j.job.container, j.job.services]);
   const ambientToken = TOKEN_RE.test(ambient) || j.steps.some((s) => /GITHUB_ENV/.test(str(s.run)) && TOKEN_RE.test(JSON.stringify(s)));
   const persisted = j.steps.some((s) => /^actions\/checkout@/i.test(str(s.uses)) && str(s.with?.['persist-credentials']) !== 'false');
   const agent = j.agents[0]._agent;
@@ -343,6 +394,8 @@ function analyzeJob(repo, wf, j) {
   const secretUse = new Map();
   const add = (n, idx) => { if (!secretUse.has(n)) secretUse.set(n, new Set()); secretUse.get(n).add(idx); };
   secretRefs(ambient).forEach((n) => add(n, -1));
+  if (j.calledFrom?.secretsInherit) [...arr(repo.secrets), ...arr(repo.orgSecrets)].forEach((n) => add(n, -1));
+  else arr(j.calledFrom?.passedSecrets).forEach((n) => add(n, -1));
   j.steps.forEach((s, i) => secretRefs(s).forEach((n) => add(n, i)));
   for (const [name, idx] of secretUse) {
     const used = runs.filter((r) => idx.has(-1) || [...idx].some((i) => r.ran[i])).map((r) => r.run);
@@ -360,9 +413,9 @@ function analyzeJob(repo, wf, j) {
     platform: 'github', kind: 'workflow', key: `${wf.path}#${j.id}`,
     name: `${str(wf.doc.name) || wf.path.split('/').pop()} / ${str(j.job.name) || j.id}`,
     vendor: uniq(j.agents.map((s) => s._agent.vendor)).join(', '),
-    repo: repo.name, path: wf.path, line: lineOf(wf.text, `${j.id}:`),
-    url: repo.url ? `${repo.url}/blob/${repo.defaultBranch}/${wf.path}` : null,
-    owner: resolveOwner(repo, wf.path, 'github'),
+    repo: repo.name, path: j.calledFrom?.path || wf.path, line: lineOf(j.calledFrom?.text || wf.text, `${j.id.split('/').pop()}:`),
+    url: repo.url && (!j.calledFrom || j.calledFrom.local) ? `${repo.url}/blob/${repo.defaultBranch}/${j.calledFrom?.path || wf.path}` : null,
+    owner: resolveOwner(repo, j.calledFrom?.local ? j.calledFrom.path : wf.path, 'github'),
     identity: app ? `${agent.app}[bot] (GitHub App)` : customToken ? `Custom token ${secretRefs(agent.inputs[agent.tokenInput]).join(', ') || '(from a step output)'}` : 'GITHUB_TOKEN (github-actions[bot])',
     coverage: customToken ? { scope: 'unknown', repos: [repo.name], note: 'Reach depends on the custom token.' } : { scope: 'single', repos: [repo.name], note: null },
     triggers: describeTriggers(wf.on, { isPublic: repo.public, fork: repo.forkPolicy, agent, cond, readsInput: true, injects }),
@@ -370,7 +423,7 @@ function analyzeJob(repo, wf, j) {
     environment: envName ? { name: envName, protected: envInfo ? Boolean(envInfo.protected) : null } : null,
     usage: summarizeUsage(history && { status, note: histNote }, agentRuns.map((r) => r.run)),
     weakenedSafeguards: uniq(j.agents.flatMap((s) => (s._agent.cli ? unsafeSettings(s._agent.args, { toolList: false }) : unsafeInputs(s._agent.inputs)))),
-    notes: [`GITHUB_TOKEN permissions come from: ${source}.`, ...notes],
+    notes: [`GITHUB_TOKEN permissions come from: ${source}.`, ...(j.calledFrom ? [`Called by ${wf.path} as job ${j.id.split('/')[0]}; triggers and history come from the caller.`] : []), ...notes],
     target: { job: j.id, permissions: perms, jobRuns: runs.length },
   });
 }
@@ -499,17 +552,28 @@ export function analyzeGithub(snap) {
       // Repos without agents are not queried for secrets; assume org secrets with broad visibility apply.
       repo = { ...repo, orgSecrets: snap.org.secrets.filter((x) => x.visibility === 'all' || (x.visibility === 'private' && repo.public === false)).map((x) => x.name) };
     }
+    const calledLocal = new Set();
+    for (const text of Object.values(repo.files || {})) {
+      for (const m of str(text).matchAll(/uses:\s*["']?\.\/([^\s"'#]+\.ya?ml)/g)) calledLocal.add(m[1]);
+    }
     for (const [path, text] of Object.entries(repo.files || {})) {
       if (!isWorkflow(path) || path === COPILOT_SETUP) continue;
+      // A reusable workflow that other workflows in this repository call is reviewed through those callers.
+      if (calledLocal.has(path)) {
+        try {
+          const on = triggersOf(parseYaml(text)?.on);
+          if (Object.keys(on).length && Object.keys(on).every((k) => k === 'workflow_call')) continue;
+        } catch { /* fall through and report the parse error below */ }
+      }
       let wf;
-      try { wf = inspectWorkflow(path, text, repo.files); } catch (e) { gaps.push({ scope: repo.name, what: path, reason: `Could not parse: ${e.message}` }); continue; }
+      try { wf = inspectWorkflow(path, text, repo.files, repo, gaps); } catch (e) { gaps.push({ scope: repo.name, what: path, reason: `Could not parse: ${e.message}` }); continue; }
       const found = !wf ? [] : wf.aw ? [analyzeAw(repo, wf)] : wf.jobs.filter((j) => j.agents.length).map((j) => analyzeJob(repo, wf, j));
       agents.push(...found);
       if (wf?.aw) continue;
       let doc = wf?.doc;
       if (!doc) { try { doc = parseYaml(text); } catch { continue; } }
       for (const [id, job] of Object.entries(isObj(doc?.jobs) ? doc.jobs : {})) {
-        if (!isObj(job) || wf?.jobs.find((j) => j.id === id)?.agents.length) continue;
+        if (!isObj(job) || wf?.jobs.some((j) => j.agents.length && (j.id === id || j.id.startsWith(`${id}/`)))) continue;
         const envName = isObj(job.environment) ? str(job.environment.name) : str(job.environment);
         const names = job.secrets === 'inherit' ? uniq([...(repo.secrets || []), ...(repo.orgSecrets || [])]) : secretRefs([doc.env, job]);
         for (const n of names) consumers.push({ sharedKey: secretGrant(n, repo, envName).sharedKey, consumer: `${repo.name}/${path}#${id}` });

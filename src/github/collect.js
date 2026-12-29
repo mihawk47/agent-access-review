@@ -2,18 +2,20 @@ import { GITHUB_APPS } from '../catalog.js';
 import { createClient } from '../http.js';
 import { isMcpFile, summarizeMcp } from '../mcp.js';
 import { CODEOWNERS_PATHS } from '../owners.js';
-import { arr, daysAgo, mapLimit, redact, uniq } from '../util.js';
-import { inspectWorkflow, isWorkflow, localRefs } from './analyze.js';
+import { arr, daysAgo, mapLimit, redact, str, uniq } from '../util.js';
+import { calleeKey, inspectWorkflow, isWorkflow, localRefs, parseCallee } from './analyze.js';
 
 const COPILOT_SETUP = '.github/workflows/copilot-setup-steps.yml';
 const isCopilotRun = (p) => /^dynamic\/(copilot-swe-agent\/|agents\/copilot-swe-agent)/.test(p || '');
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 
-export async function collectGithub({ org, repos: only, token, apiUrl = 'https://api.github.com', days = 90, maxRuns = 100, maxRepos = 500, concurrency = 4, fetchImpl, log = () => {}, now = new Date().toISOString() }) {
+export async function collectGithub({ org, repos: only, token, apiUrl = 'https://api.github.com', days = 90, maxRuns = 100, maxRepos = 500, concurrency = 4, cache = null, fetchImpl, log = () => {}, now = new Date().toISOString() }) {
   const api = createClient({ baseUrl: apiUrl, fetchImpl, headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
   const since = daysAgo(now, days);
   const snap = { schemaVersion: 1, platform: 'github', scope: org || only[0], mode: 'api', collectedAt: now, windowDays: days, org: {}, repos: [], gaps: [] };
   const gap = (scope, what, reason) => snap.gaps.push({ scope, what, reason: String(reason?.message || reason) });
+  const apiHost = new URL(apiUrl).host;
+  if (apiHost !== 'api.github.com') gap(snap.scope, 'GitHub Enterprise Server', `Using ${apiHost}. Endpoints this server does not provide are listed as gaps.`);
   const attempt = async (scope, what, fn, fallback = null) => { try { return await fn(); } catch (e) { gap(scope, what, e); return fallback; } };
   const names = async (path) => (await api.list(path, { key: 'secrets' })).items.map((s) => s.name.toUpperCase());
 
@@ -61,9 +63,15 @@ export async function collectGithub({ org, repos: only, token, apiUrl = 'https:/
       let note = r.truncated ? `Only the latest ${maxRuns} runs were read (raise --max-runs).` : null;
       if (detailed) {
         await mapLimit(runs, 4, async (run) => {
+          // Finished runs never change, so their job details can be reused on the next review.
+          const done = ['success', 'failure', 'cancelled', 'timed_out', 'neutral'].includes(run.conclusion);
+          const cacheKey = `gh-jobs-${apiHost}-${run.id}`;
+          const hit = done && cache ? await cache.get(cacheKey) : null;
+          if (hit) { run.jobs = hit; return; }
           try {
             const j = await api.list(`/repos/${full}/actions/runs/${run.id}/jobs?filter=all`, { key: 'jobs', max: 300 });
             run.jobs = j.items.map((x) => ({ name: x.name, conclusion: x.conclusion, steps: arr(x.steps).map((s) => ({ name: s.name, conclusion: s.conclusion })) }));
+            if (done && cache && !j.truncated) await cache.set(cacheKey, run.jobs);
           } catch (e) { status = 'partial'; note = `Some job details could not be read (${e.message}).`; }
         });
       }
@@ -132,7 +140,26 @@ export async function collectGithub({ org, repos: only, token, apiUrl = 'https:/
       });
     }
 
-    const agentWfs = wfs.filter((p) => { try { return repo.files[p] && inspectWorkflow(p, repo.files[p], repo.files); } catch { return false; } });
+    // Called workflows: local ones outside .github/workflows, and ones in other repositories.
+    const fetched = new Set();
+    for (let depth = 0; depth < 3; depth++) {
+      const todo = [];
+      for (const text of Object.values(repo.files)) {
+        for (const m of str(text).matchAll(/^\s*(?:-\s*)?uses:\s*["']?([^\s"'#]+\.ya?ml(?:@[^\s"'#]+)?)/gm)) {
+          const c = parseCallee(m[1]);
+          if (!c) continue;
+          const key = calleeKey(full, c);
+          if (repo.files[key] != null || fetched.has(key)) continue;
+          fetched.add(key);
+          todo.push([key, c]);
+        }
+      }
+      if (!todo.length) break;
+      await mapLimit(todo, 4, ([key, c]) => attempt(full, `called workflow ${key}`, async () => {
+        repo.files[key] = c.local ? await readFile(full, c.path, r.default_branch) : await readFile(c.repo, c.path, c.ref || 'HEAD');
+      }));
+    }
+    const agentWfs = wfs.filter((p) => { try { return repo.files[p] && inspectWorkflow(p, repo.files[p], repo.files, repo); } catch { return false; } });
     const copilotOn = snap.org.copilot?.enabled === 'all' || arr(snap.org.copilot?.repos).includes(full) || have.has(COPILOT_SETUP);
     let registered = [];
     if (agentWfs.length || copilotOn || !snap.org.copilot) registered = (await attempt(full, 'workflow list', () => api.list(`/repos/${full}/actions/workflows`, { key: 'workflows' }), { items: [] })).items;

@@ -1,0 +1,26 @@
+name: Bug report
+description: Something the review got wrong, missed, or failed to read
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the command you ran. Do not paste tokens, snapshots, or reports from a private organization.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [GitHub, GitLab, Local scan, Demo]
