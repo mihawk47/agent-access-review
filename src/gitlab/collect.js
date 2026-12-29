@@ -26,19 +26,28 @@ const consumerOf = (c) => c && ({
   variables: arr(c.variables).map((v) => v.key),
 });
 
-export async function collectGitlab({ group, projects: only, token, url = 'https://gitlab.com', days = 90, maxRuns = 5000, maxRepos = 500, concurrency = 4, duo = true, fetchImpl, log = () => {}, now = new Date().toISOString() }) {
+export async function collectGitlab({ group, projects: only, all = false, token, url = 'https://gitlab.com', days = 90, maxRuns = 5000, maxRepos = 500, concurrency = 4, duo = true, fetchImpl, log = () => {}, now = new Date().toISOString() }) {
   const root = url.replace(/\/+$/, '');
   const api = createClient({ baseUrl: `${root}/api/v4`, fetchImpl, headers: token ? { authorization: `Bearer ${token}` } : {} });
   const gql = (q, v) => api.graphql(`${root}/api/graphql`, q, v);
   const since = daysAgo(now, days);
   const sinceMs = Date.parse(since);
-  const snap = { schemaVersion: 1, platform: 'gitlab', scope: group || only[0], mode: 'api', collectedAt: now, windowDays: days, org: { groupVariables: [], accessTokens: [] }, repos: [], gaps: [] };
+  const snap = { schemaVersion: 1, platform: 'gitlab', scope: all ? new URL(root).host : group || only[0], mode: 'api', collectedAt: now, windowDays: days, org: { groupVariables: [], accessTokens: [] }, repos: [], gaps: [] };
   const gap = (scope, what, reason) => snap.gaps.push({ scope, what, reason: String(reason?.message || reason) });
   const attempt = async (scope, what, fn, fallback = null) => { try { return await fn(); } catch (e) { gap(scope, what, e); return fallback; } };
   const E = encodeURIComponent;
 
   let projects;
-  if (only?.length) projects = await Promise.all(only.map((p) => api.get(`/projects/${E(p)}`)));
+  if (all) {
+    // Administrators see every project on the instance, in every group and user namespace.
+    if (!token) throw new Error('--all needs GITLAB_TOKEN of a GitLab administrator');
+    const me = await api.get('/user');
+    if (!me.is_admin) throw new Error(`--all needs a GitLab administrator; @${me.username} is not one. Use --group for the groups you can access.`);
+    const r = await api.list('/projects?archived=false', { max: maxRepos });
+    if (r.truncated) gap(snap.scope, 'projects', `Stopped after ${maxRepos} projects (raise --max-repos).`);
+    projects = r.items;
+    log(`gitlab: ${projects.length} projects on ${snap.scope}`);
+  } else if (only?.length) projects = await Promise.all(only.map((p) => api.get(`/projects/${E(p)}`)));
   else {
     const r = await api.list(`/groups/${E(group)}/projects?include_subgroups=true&archived=false&with_shared=false`, { max: maxRepos });
     if (r.truncated) gap(group, 'projects', `Stopped after ${maxRepos} projects (raise --max-repos).`);
@@ -56,6 +65,10 @@ export async function collectGitlab({ group, projects: only, token, url = 'https
     const toks = await api.list(`/groups/${E(g)}/access_tokens?state=active`).catch(() => ({ items: [] }));
     snap.org.accessTokens.push(...toks.items.filter((t) => t.active !== false).map((t) => ({ ...tokMeta(t), where: g })));
   });
+  if (all) {
+    // Instance variables reach every project. Values are dropped like all other variable values.
+    snap.org.instanceVariables = await attempt(snap.scope, 'instance CI/CD variables', async () => (await api.list('/admin/ci/variables')).items.map(varMeta));
+  }
 
   let duoFailures = 0;
   async function collectDuo(p, repo) {

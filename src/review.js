@@ -105,7 +105,7 @@ function assess(a, add, { days, users, label, local }) {
   // Shared secrets
   for (const g of grants.filter((x) => x.kind === 'secret' && x.referenced !== false)) {
     const others = [...(users.get(g.sharedKey) || [])].filter((u) => u !== label(a));
-    const wide = g.scope === 'organization' || g.scope === 'group';
+    const wide = g.scope === 'organization' || g.scope === 'group' || g.scope === 'instance';
     if (!others.length && !wide) continue;
     if (isModelKey(g.name) && !others.length) continue;
     const sensitive = isForgeToken(g.name) || /PRIVATE_KEY|AWS|PROD|DEPLOY|ADMIN/i.test(g.name);

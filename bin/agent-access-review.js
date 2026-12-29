@@ -16,6 +16,7 @@ const HELP = `agent-access-review — read-only access review for AI agents on G
 Usage:
   agent-access-review github --org <org> | --repo <owner/name>   (token: GITHUB_TOKEN)
   agent-access-review gitlab --group <group> | --project <group/name>   (token: GITLAB_TOKEN)
+  agent-access-review gitlab --all        every project on the instance (GitLab administrator)
   agent-access-review scan <dir> [--platform github|gitlab] [--visibility public|private]
   agent-access-review report <snapshot.json>...
   agent-access-review evaluate <snapshot.json> <policy.yml>
@@ -38,7 +39,7 @@ const { values: o, positionals: [cmd, ...args] } = (() => {
     return parseArgs({
       allowPositionals: true,
       options: {
-        org: { type: 'string' }, repo: { type: 'string', multiple: true }, group: { type: 'string' }, project: { type: 'string', multiple: true },
+        org: { type: 'string' }, repo: { type: 'string', multiple: true }, all: { type: 'boolean' }, group: { type: 'string' }, project: { type: 'string', multiple: true },
         out: { type: 'string', default: 'review-out' }, days: { type: 'string', default: '90' }, 'max-runs': { type: 'string' }, 'max-repos': { type: 'string' },
         url: { type: 'string' }, 'save-snapshot': { type: 'string' }, 'no-duo': { type: 'boolean' }, 'fail-on': { type: 'string' },
         platform: { type: 'string' }, visibility: { type: 'string' }, quiet: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -67,10 +68,11 @@ async function main() {
       break;
     }
     case 'gitlab': {
-      if (!o.group && !o.project) die('pass --group or --project');
+      if (!o.group && !o.project && !o.all) die('pass --group, --project, or --all');
+      if (o.all && (o.group || o.project)) die('--all cannot be combined with --group or --project');
       const token = process.env.GITLAB_TOKEN;
       if (!token) log('warning: GITLAB_TOKEN is not set; only public data is visible');
-      snaps = [await collectGitlab({ ...common, group: o.group, projects: o.project, token, url: o.url, duo: !o['no-duo'] })];
+      snaps = [await collectGitlab({ ...common, group: o.group, projects: o.project, all: o.all, token, url: o.url, duo: !o['no-duo'] })];
       break;
     }
     case 'scan':

@@ -27,6 +27,10 @@ GITHUB_TOKEN=... agent-access-review github --repo acme/api
 GITLAB_TOKEN=... agent-access-review gitlab --group acme
 GITLAB_TOKEN=... agent-access-review gitlab --group acme --url https://gitlab.example.com
 
+# Every project on a GitLab instance, across all groups and user namespaces.
+# Needs a token of a GitLab administrator. Raise --max-repos for large instances.
+GITLAB_TOKEN=... agent-access-review gitlab --all --url https://gitlab.example.com --max-repos 5000
+
 # A checkout on disk, with no network access
 agent-access-review scan . --fail-on high
 ```
@@ -95,7 +99,7 @@ Use read-only credentials. Anything the token cannot read is listed as a data ga
 
 **GitHub.** A fine-grained token with read access to Contents, Metadata, Actions, Secrets, Environments, Issues, and Pull requests, plus the organization permissions Administration and Copilot agent settings. Listing installed apps requires an organization owner. A classic token needs `repo` and `read:org`.
 
-**GitLab.** A token with `read_api`. Project variables need the Maintainer role and group variables need Owner. Duo data comes from experimental GraphQL fields; if they are unavailable, that is recorded as a gap.
+**GitLab.** A token with `read_api`. Project variables need the Maintainer role and group variables need Owner. `--all` needs a GitLab administrator, who can read every project, group, and instance CI/CD variable. Duo data comes from experimental GraphQL fields; if they are unavailable, that is recorded as a gap.
 
 ## Handling of secrets
 
