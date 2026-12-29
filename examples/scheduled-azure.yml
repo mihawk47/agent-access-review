@@ -16,7 +16,7 @@ pool:
 steps:
   - task: NodeTool@0
     inputs:
-      versionSpec: '22'
+      versionSpec: '24'
   - script: npm ci
   - script: node bin/agent-access-review.js azure --org "$(ORG)" --out review-out --fail-on high
     env:

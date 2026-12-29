@@ -22,7 +22,7 @@
     "security"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "bin": {
     "agent-access-review": "bin/agent-access-review.js"

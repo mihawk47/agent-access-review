@@ -6,7 +6,7 @@ pipelines:
     agent-access-review:
       - step:
           name: Agent access review
-          image: node:22
+          image: node:24
           script:
             - npm ci
             - node bin/agent-access-review.js bitbucket --workspace "$BITBUCKET_WORKSPACE" --out review-out --fail-on high
