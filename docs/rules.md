@@ -1,0 +1,49 @@
+# Finding rules
+
+Each finding has a rule, a severity, and evidence. Severities are critical, high, medium, and low.
+
+## untrusted-input
+
+Text written by people without write access reaches an agent that holds write access or secrets.
+
+- Critical when outsiders can start the agent and it can change code, or safeguards are off, or event text is inserted into the prompt.
+- High when outsiders can start it and it holds other write access.
+- Lower when the agent only reads outsider text, and lower still for hosted agents whose vendor mediates the run.
+
+Private repositories and ordinary fork pull requests, which get a read-only token and no secrets, are not treated as outsider starts.
+
+## unused-write
+
+History is complete, and no run needed a write grant. Unused `contents: write` is high. Other unused writes are medium.
+
+## shared-secret
+
+A credential is also used by other automation, or it is scoped to a whole organization, group, or instance. Model-provider keys are low unless they are shared with other consumers. Deploy, admin, and forge tokens are high.
+
+## no-owner
+
+No CODEOWNERS entry and no identifiable last editor. Local scans skip this rule because they have no edit history.
+
+## exposed-credentials
+
+GitLab injects every in-scope CI/CD variable into a job. A credential the job never references is still available to it. Unprotected credentials are high.
+
+## weakened-safeguards
+
+The agent runs with the sandbox or permission checks turned off, or with unrestricted shell access.
+
+## broad-access
+
+Examples: an AI GitHub App installed on every repository with write access, a Duo service account with Maintainer or Owner, or a workflow that inherits a permissive default token.
+
+## idle-agent
+
+No runs in the review window. Higher severity when the idle agent still holds unused write access.
+
+## embedded-credential
+
+An MCP config contains a literal credential. The finding names the field. It does not repeat the value.
+
+## What is not a finding
+
+Missing data is a gap, not a finding. Incomplete history produces unknown usage. The review does not claim that an agent is safe.

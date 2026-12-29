@@ -46,6 +46,7 @@ export function scanLocal(dir, { platform, visibility } = {}) {
         add(f);
         for (const d of localRefs(repo.files[f])) { add(`${d}/action.yml`); add(`${d}/action.yaml`); }
         if (f.endsWith('.lock.yml')) add(f.replace(/\.lock\.yml$/, '.md'));
+        for (const m of String(repo.files[f] || '').matchAll(/uses:\s*["']?\.\/([^\s"'#]+\.ya?ml)/g)) add(m[1]);
       }
     } else {
       repo.visibility = visibility || null;

@@ -1,0 +1,23 @@
+name: Catalog addition
+description: An AI action, CLI, image, app, or GitLab template the review does not recognize
+labels: [catalog]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      description: Action, CLI, image, app slug, or template path
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How it is invoked
+      description: A short public example of the workflow or CI job. Remove secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: Access it uses
+      description: Token, app, secrets, and who can start it, if you know.

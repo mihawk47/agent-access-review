@@ -1,0 +1,19 @@
+# Security
+
+agent-access-review is a read-only reviewer. It should never change GitHub or GitLab settings, and it should never keep secret values.
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a vulnerability in this tool. Use GitHub's private vulnerability reporting on this repository, or contact the maintainer through the GitHub account that owns the repository.
+
+Include the affected version, how to reproduce the problem, and the impact. Do not include live credentials or reports from systems you do not own.
+
+## What to expect
+
+We will acknowledge the report, investigate it, and say whether a fix is planned. Please give us time to release a fix before any public disclosure.
+
+## Scope
+
+In scope: secret values retained in snapshots or reports, the collector sending credentials to another host, and the collector making a write request.
+
+Out of scope: findings produced by reviewing an organization you are authorized to review, and missing agents that are outside the documented catalog.

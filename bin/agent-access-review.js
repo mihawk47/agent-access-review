@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { fileCache } from '../src/cache.js';
 import { collectGithub } from '../src/github/collect.js';
 import { collectGitlab } from '../src/gitlab/collect.js';
 import { scanLocal } from '../src/local.js';
@@ -28,6 +29,7 @@ Options:
   --max-runs <n>         Cap on runs read (GitHub: per workflow, 100; GitLab: jobs per project, 5000)
   --max-repos <n>        Cap on repositories or projects (default: 500)
   --url <url>            GitHub API URL or GitLab instance URL for self-hosted
+  --cache <dir>          Reuse finished GitHub job details from a previous review
   --save-snapshot <file> Save collected data for later re-analysis
   --no-duo               Skip GitLab Duo agents and flows
   --fail-on <severity>   Exit 2 if a finding at or above this severity exists
@@ -41,7 +43,7 @@ const { values: o, positionals: [cmd, ...args] } = (() => {
       options: {
         org: { type: 'string' }, repo: { type: 'string', multiple: true }, all: { type: 'boolean' }, group: { type: 'string' }, project: { type: 'string', multiple: true },
         out: { type: 'string', default: 'review-out' }, days: { type: 'string', default: '90' }, 'max-runs': { type: 'string' }, 'max-repos': { type: 'string' },
-        url: { type: 'string' }, 'save-snapshot': { type: 'string' }, 'no-duo': { type: 'boolean' }, 'fail-on': { type: 'string' },
+        url: { type: 'string' }, cache: { type: 'string' }, 'save-snapshot': { type: 'string' }, 'no-duo': { type: 'boolean' }, 'fail-on': { type: 'string' },
         platform: { type: 'string' }, visibility: { type: 'string' }, quiet: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
       },
     });
@@ -64,7 +66,7 @@ async function main() {
       if (!o.org && !o.repo) die('pass --org or --repo');
       const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
       if (!token) log('warning: GITHUB_TOKEN is not set; only public data is visible');
-      snaps = [await collectGithub({ ...common, org: o.org, repos: o.repo, token, apiUrl: o.url })];
+      snaps = [await collectGithub({ ...common, org: o.org, repos: o.repo, token, apiUrl: o.url, cache: fileCache(o.cache) })];
       break;
     }
     case 'gitlab': {

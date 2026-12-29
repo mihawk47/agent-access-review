@@ -14,6 +14,18 @@ const snap = (repo = {}, org = {}) => ({
 });
 const one = (s) => { const r = review(s); const a = r.agents[0]; return { r, a, g: (n) => a.grants.find((g) => g.name === n) }; };
 
+test('resolves a file included from another project', () => {
+  const files = {
+    '.gitlab-ci.yml': 'include:\n  - project: acme/ci\n    file: agents.yml\n    ref: v1\n',
+    'acme/ci//agents.yml@v1': 'include:\n  - local: shared.yml\nai:\n  script: claude -p hi\n',
+    'acme/ci//shared.yml@v1': 'variables:\n  FROM_SHARED: "1"\n',
+  };
+  const { doc, unresolved } = loadConfig('.gitlab-ci.yml', files);
+  assert.equal(unresolved.length, 0);
+  assert.equal(doc.variables.FROM_SHARED, '1');
+  assert.match(jobsOf(doc)[0].script, /claude -p hi/);
+});
+
 test('resolves includes, extends, references, and spec headers', () => {
   const files = {
     '.gitlab-ci.yml': 'spec:\n  inputs:\n    x:\n---\ninclude: ci/base.yml\njob:\n  extends: .base\n  script:\n    - !reference [.s, script]\n',
