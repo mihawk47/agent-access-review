@@ -1,0 +1,11 @@
+# Approved MCP servers. Pass this file with --catalog.
+# A server matches by name. If targets are listed, the discovered target must match one of them.
+servers:
+  - name: github
+    owner: platform
+    targets:
+      - npx -y @modelcontextprotocol/server-github
+      - https://api.githubcopilot.com/mcp
+  - name: filesystem
+    owner: platform
+    target: npx -y @modelcontextprotocol/server-filesystem

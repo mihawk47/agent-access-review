@@ -48,6 +48,10 @@ An MCP config contains a literal credential. The finding names the field. It doe
 
 A project MCP server is present on disk and was not seen in a repository scan. The finding records that the server is local to that project. It does not claim the server is unsafe.
 
+## unapproved-mcp
+
+`--catalog` was supplied, and a discovered MCP server is not in that catalog. The name must match. If the catalog entry lists targets, the target must match as well. The finding does not claim the server is unsafe. Without a catalog, this rule is not applied.
+
 ## What is not a finding
 
 Missing data is a gap, not a finding. Incomplete history produces unknown usage. The review does not claim that an agent is safe.

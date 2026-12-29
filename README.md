@@ -11,6 +11,8 @@ Requires Node.js 22 or later.
 ```sh
 npm install
 npm run demo          # fictional GitHub, GitLab, Bitbucket, and Azure DevOps orgs
+agent-access-review agents --query triage
+agent-access-review agent "Issue triage"
 open review-out/report.html
 ```
 
@@ -48,6 +50,9 @@ agent-access-review scan . --fail-on high
 
 # MCP servers installed for this user and for local projects
 agent-access-review inventory-mcp --root . --root ~/src/other-app
+agent-access-review inventory-mcp --root . --catalog examples/mcp-allowlist.yml
+agent-access-review catalog show examples/mcp-allowlist.yml
+agent-access-review catalog check examples/mcp-allowlist.yml --root .
 ```
 
 Save snapshots to combine platforms in one report or to re-run the analysis later:
@@ -58,6 +63,14 @@ agent-access-review gitlab --group acme --save-snapshot gl.snapshot.json
 agent-access-review bitbucket --workspace acme --save-snapshot bb.snapshot.json
 agent-access-review azure --org acme --save-snapshot ado.snapshot.json
 agent-access-review report gh.snapshot.json gl.snapshot.json bb.snapshot.json ado.snapshot.json
+```
+
+A review prints agents, access, findings, and gaps in the terminal. Search the last review, or inspect one agent:
+
+```sh
+agent-access-review agents --query triage
+agent-access-review agent "Issue triage"
+agent-access-review findings
 ```
 
 Compare this review with the previous `review.json` to see added agents, removed agents, grant changes, and new or resolved findings:
@@ -73,9 +86,13 @@ To test your own edit of a proposed policy against past runs:
 agent-access-review evaluate gh.snapshot.json review-out/proposals/<agent>.yml
 ```
 
-Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--previous <file>`, `--email <email>`, `--root <dir>`, `--no-duo`, `--fail-on <severity>`.
+Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--previous <file>`, `--email <email>`, `--root <dir>`, `--catalog <file>`, `--no-duo`, `--fail-on <severity>`.
 
-`inventory-mcp` reads known user, managed, and project MCP config files. It does not use the network. `--root` can be repeated. If it is omitted, the command uses recently opened Cursor and VS Code workspaces and does not search the rest of the disk. If no project roots are found, that is recorded as a gap.
+`inventory-mcp` reads known user, managed, and project MCP config files. It does not use the network. `--root` can be repeated. If it is omitted, the command uses recently opened Cursor and VS Code workspaces and does not search the rest of the disk. If no project roots are found, that is recorded as a gap. A project folder the process cannot list is also a gap. If Node cannot read the current directory, `cd` to a readable folder such as your home directory and retry.
+
+`--catalog` compares every discovered MCP server with an approved list. Copy `examples/mcp-allowlist.yml`. A server matches by name. If the catalog entry lists targets, the discovered target must be one of them. Without `--catalog`, the review does not raise `unapproved-mcp`.
+
+Every review command prints the result in the terminal: agents, access, findings, and gaps. `inventory-mcp` and `catalog check` print servers and approval. `--json` prints JSON to stdout. The HTML report is still written. `catalog show` prints the approved list. `agents`, `agent`, and `findings` read `review-out/review.json` unless you pass a review or snapshot file.
 
 `--cache` stores job details of finished GitHub runs. Those records do not change, so a later review can skip fetching them again.
 
@@ -117,6 +134,7 @@ Owners come from CODEOWNERS, falling back to the last person who edited the file
 - **idle-agent**: no runs in the window.
 - **embedded-credential**: a literal credential in an MCP config.
 - **local-only-mcp**: a project MCP server is on disk and was not seen in a repository scan.
+- **unapproved-mcp**: an MCP server is missing from the approved catalog, or its target is not approved for that name.
 
 ## How usage is judged
 

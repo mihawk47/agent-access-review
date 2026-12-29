@@ -46,12 +46,12 @@ test('demo end to end', () => {
   assert.deepEqual(new Set(r.agents.map((a) => a.platform)), new Set(['github', 'gitlab', 'bitbucket', 'azure']));
   assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'findings.sarif'), 'utf8')).runs[0].results.length, r.findings.length);
   for (const a of r.agents.filter((x) => x.proposal.file)) {
-    const res = JSON.parse(cli('evaluate', path.join(root, `demo/${a.platform}.json`), path.join(out, a.proposal.file)));
+    const res = JSON.parse(cli('evaluate', path.join(root, `demo/${a.platform}.json`), path.join(out, a.proposal.file), '--json'));
     assert.equal(res.wouldFail, 0);
     assert.equal(res.mayBeAffected, a.proposal.impact.mayBeAffected);
   }
   assert.throws(() => cli('demo', '--out', out, '--fail-on', 'high'), (e) => e.status === 2);
-  const drift = JSON.parse(cli('diff', path.join(out, 'review.json'), path.join(out, 'review.json')));
+  const drift = JSON.parse(cli('diff', path.join(out, 'review.json'), path.join(out, 'review.json'), '--json'));
   assert.equal(drift.addedAgents.length, 0);
   assert.equal(drift.removedAgents.length, 0);
   assert.ok(r.summary.byPlatform.azure.agents >= 1);

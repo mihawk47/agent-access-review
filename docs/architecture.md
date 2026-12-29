@@ -6,9 +6,9 @@ agent-access-review turns a GitHub organization, GitLab group, Bitbucket workspa
 
 1. **Collect.** `src/github/collect.js`, `src/gitlab/collect.js`, `src/bitbucket/collect.js`, or `src/azure/collect.js` reads repositories, agent configuration, secret *names*, and recent runs. A local scan in `src/local.js` reads a checkout and records that history is unavailable. `src/mcp-inventory.js` reads known MCP config files for the current user and for project roots. It does not crawl the disk.
 2. **Analyze.** The matching analyzer finds agents from `src/catalog.js`, resolve owners, and estimate what each agent can reach.
-3. **Review.** `src/review.js` turns those facts into findings across every snapshot in the run. `src/propose.js` proposes a narrower policy and replays past runs against it.
+3. **Review.** `src/review.js` turns those facts into findings across every snapshot in the run. `src/propose.js` proposes a narrower policy and replays past runs against it. When `--catalog` is supplied, `src/mcp-catalog.js` marks each MCP server approved or unapproved.
 4. **Drift.** `src/drift.js` compares two `review.json` files: added and removed agents, grant changes, and new or resolved findings.
-5. **Report.** `src/report/` writes HTML, JSON, SARIF, one proposal file per agent, `drift.json` when a previous review was supplied, and `mcp-inventory.json` after an inventory run.
+5. **Report.** `src/report/` writes HTML, JSON, SARIF, one proposal file per agent, `drift.json` when a previous review was supplied, and `mcp-inventory.json` after an inventory run. `src/cli.js` prints the same review in the terminal: agents, access, findings, and gaps. `agents`, `agent`, and `findings` inspect a saved review.
 
 Snapshots are the boundary between collection and analysis. `agent-access-review report` re-analyzes a saved snapshot without calling the platform again. Several snapshots can be reviewed together so one packet covers every connected SCM.
 
