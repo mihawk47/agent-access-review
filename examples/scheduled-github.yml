@@ -14,17 +14,17 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - run: npm ci
       # After the first run, keep the previous review.json and add --previous previous-review/review.json
       - run: node bin/agent-access-review.js github --org "$ORG" --cache .cache/agent-access-review --out review-out --fail-on high
         env:
           GITHUB_TOKEN: ${{ secrets.AGENT_REVIEW_TOKEN }}
           ORG: ${{ github.repository_owner }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: agent-access-review

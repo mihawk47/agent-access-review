@@ -4,7 +4,7 @@ Thanks for helping improve agent-access-review. This tool is read-only: it repor
 
 ## Setup
 
-Requires Node.js 20 or later.
+Requires Node.js 22 or later.
 
 ```sh
 npm install

@@ -6,7 +6,7 @@ It finds agents, works out what each one can reach and who can start it, compare
 
 ## Try it
 
-Requires Node.js 20 or later.
+Requires Node.js 22 or later.
 
 ```sh
 npm install
