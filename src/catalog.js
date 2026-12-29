@@ -100,7 +100,30 @@ export const GITLAB_TEMPLATES = [
   },
 ];
 
-export const MCP_FILES = ['.mcp.json', 'mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.gemini/settings.json', '.roo/mcp.json', '.kiro/settings/mcp.json', '.amazonq/mcp.json', '.github/copilot/mcp.json', 'opencode.json', '.codex/config.toml', '.gitlab/duo/mcp.json'];
+export const MCP_FILES = ['.mcp.json', 'mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.gemini/settings.json', '.roo/mcp.json', '.kiro/settings/mcp.json', '.amazonq/mcp.json', '.github/copilot/mcp.json', 'opencode.json', '.codex/config.toml', '.gitlab/duo/mcp.json', '.devin/mcp_config.json', '.devin/mcp_config.local.json'];
+
+/** User-level and managed MCP configs, relative to the home directory unless `abs` is set. */
+export const MCP_USER_CONFIGS = [
+  { client: 'cursor', scope: 'user', path: '.cursor/mcp.json' },
+  { client: 'claude-code', scope: 'user', path: '.claude.json' },
+  { client: 'codex', scope: 'user', path: '.codex/config.toml' },
+  { client: 'copilot', scope: 'user', path: '.copilot/mcp-config.json' },
+  { client: 'windsurf', scope: 'user', path: '.codeium/windsurf/mcp_config.json' },
+  { client: 'claude-desktop', scope: 'user', path: 'Library/Application Support/Claude/claude_desktop_config.json', platform: 'darwin' },
+  { client: 'vscode', scope: 'user', path: 'Library/Application Support/Code/User/mcp.json', platform: 'darwin' },
+  { client: 'devin', scope: 'user', path: '.config/devin/mcp_config.json', platform: 'darwin' },
+  { client: 'claude-desktop', scope: 'user', path: '.config/Claude/claude_desktop_config.json', platform: 'linux' },
+  { client: 'vscode', scope: 'user', path: '.config/Code/User/mcp.json', platform: 'linux' },
+  { client: 'devin', scope: 'user', path: '.config/devin/mcp_config.json', platform: 'linux' },
+  { client: 'claude-desktop', scope: 'user', path: 'AppData/Roaming/Claude/claude_desktop_config.json', platform: 'win32' },
+  { client: 'vscode', scope: 'user', path: 'AppData/Roaming/Code/User/mcp.json', platform: 'win32' },
+  { client: 'devin', scope: 'user', path: 'AppData/Roaming/devin/mcp_config.json', platform: 'win32' },
+  { client: 'claude-code', scope: 'managed', path: '/Library/Application Support/ClaudeCode/managed-mcp.json', abs: true, platform: 'darwin' },
+  { client: 'claude-code', scope: 'managed', path: '/etc/claude-code/managed-mcp.json', abs: true, platform: 'linux' },
+  { client: 'claude-code', scope: 'managed', path: 'C:/Program Files/ClaudeCode/managed-mcp.json', abs: true, platform: 'win32' },
+];
+
+export const MCP_PROJECT_FILES = ['.cursor/mcp.json', '.mcp.json', '.vscode/mcp.json', '.codex/config.toml', '.devin/mcp_config.json', '.devin/mcp_config.local.json'];
 
 // ---------- matching ----------
 

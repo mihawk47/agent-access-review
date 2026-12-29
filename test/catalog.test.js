@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AGENT_CLIS, findAction, findClis, findImage, GITHUB_ACTIONS, GITHUB_APPS, GITLAB_TEMPLATES, unsafeInputs } from '../src/catalog.js';
+import { AGENT_CLIS, findAction, findClis, findImage, GITHUB_ACTIONS, GITHUB_APPS, GITLAB_TEMPLATES, MCP_PROJECT_FILES, MCP_USER_CONFIGS, unsafeInputs } from '../src/catalog.js';
 
 test('catalog entries are complete', () => {
   for (const [name, a] of Object.entries(GITHUB_ACTIONS)) {
@@ -14,6 +14,8 @@ test('catalog entries are complete', () => {
   for (const t of GITLAB_TEMPLATES) {
     assert.ok(t.project && t.files.length && t.jobs.length);
   }
+  for (const c of MCP_USER_CONFIGS) assert.ok(c.client && c.scope && c.path, c.path);
+  assert.ok(MCP_PROJECT_FILES.includes('.cursor/mcp.json') && MCP_PROJECT_FILES.includes('.devin/mcp_config.local.json'));
 });
 
 test('known agents are recognized and ordinary tools are not', () => {

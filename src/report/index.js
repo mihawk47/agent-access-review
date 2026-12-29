@@ -13,7 +13,7 @@ export function toSarif(review) {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
     runs: [{
-      tool: { driver: { name: 'agent-access-review', version: '0.1.0', rules: ids.map((id) => ({ id, shortDescription: { text: RULES[id].title }, help: { text: RULES[id].help } })) } },
+      tool: { driver: { name: 'agent-access-review', version: '0.1.2', rules: ids.map((id) => ({ id, shortDescription: { text: RULES[id].title }, help: { text: RULES[id].help } })) } },
       invocations: [{ executionSuccessful: true, toolExecutionNotifications: review.gaps.map((g) => ({ level: 'warning', message: { text: `${g.scope}: ${g.what}: ${g.reason}` } })) }],
       results: review.findings.map((f) => ({
         ruleId: f.rule, ruleIndex: ids.indexOf(f.rule), level: LEVEL[f.severity],
@@ -59,4 +59,7 @@ export function writeOutputs(review, dir) {
   fs.writeFileSync(path.join(dir, 'findings.sarif'), JSON.stringify(toSarif(review), null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'report.html'), renderHtml(review));
   if (review.drift) fs.writeFileSync(path.join(dir, 'drift.json'), JSON.stringify(review.drift, null, 2) + '\n');
+  if (review.sources.some((s) => s.platform === 'mcp-inventory')) {
+    fs.writeFileSync(path.join(dir, 'mcp-inventory.json'), JSON.stringify(review.mcpServers.filter((m) => m.platform === 'mcp-inventory'), null, 2) + '\n');
+  }
 }

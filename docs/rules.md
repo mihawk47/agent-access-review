@@ -42,7 +42,11 @@ No runs in the review window. Higher severity when the idle agent still holds un
 
 ## embedded-credential
 
-An MCP config contains a literal credential. The finding names the field. It does not repeat the value.
+An MCP config contains a literal credential. The finding names the field. It does not repeat the value. This applies to repository configs and to configs found by `inventory-mcp`.
+
+## local-only-mcp
+
+A project MCP server is present on disk and was not seen in a repository scan. The finding records that the server is local to that project. It does not claim the server is unsafe.
 
 ## What is not a finding
 

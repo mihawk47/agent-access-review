@@ -14,7 +14,8 @@ npm run demo
 
 ## Where changes go
 
-- `src/catalog.js`: recognized actions, CLIs, images, apps, and GitLab templates. Most new agents belong here.
+- `src/catalog.js`: recognized actions, CLIs, images, apps, GitLab templates, and MCP config paths. Most new agents belong here.
+- `src/mcp-inventory.js`: local MCP inventory for the current user and project roots.
 - `src/github/`, `src/gitlab/`, `src/bitbucket/`, and `src/azure/`: collection and analysis for each platform.
 - `src/drift.js`: comparison of two review results.
 - `src/review.js` and `src/propose.js`: findings and proposed policies.

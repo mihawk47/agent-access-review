@@ -16,6 +16,7 @@ export const RULES = {
   'broad-access': { title: 'Agent has broad access', help: 'Restrict the agent to the repositories and role it needs.' },
   'idle-agent': { title: 'Agent did not run in the review window', help: 'Confirm the agent is still needed or remove it.' },
   'embedded-credential': { title: 'Credential is stored in an MCP config', help: 'Rotate the credential and load it from the environment.' },
+  'local-only-mcp': { title: 'MCP server is configured only on this machine or project', help: 'Confirm the server is approved, and commit or remove project configs that should be shared.' },
 };
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 
@@ -31,6 +32,18 @@ export function review(snapshots, { now } = {}) {
   const sources = [];
 
   for (const snap of list) {
+    if (snap.platform === 'mcp-inventory') {
+      for (const g of arr(snap.gaps)) gaps.push({ platform: snap.platform, ...g });
+      sources.push({ platform: snap.platform, scope: snap.scope, collectedAt: snap.collectedAt, windowDays: 0, repos: arr(snap.projects).length, mode: 'local' });
+      for (const s of arr(snap.servers)) {
+        mcp.push({ platform: snap.platform, repo: s.project || s.scope || snap.scope, path: s.path, ...s });
+        if (s.embeddedCredentials?.length) {
+          const message = `MCP server "${s.name}" has a literal credential in ${s.embeddedCredentials.join(', ')}.`;
+          findings.push({ id: hash(`${s.path}|${s.name}|${message}`), rule: 'embedded-credential', severity: 'high', title: RULES['embedded-credential'].title, agentId: null, platform: snap.platform, repo: s.project || snap.scope, path: s.path, line: 1, message, evidence: [] });
+        }
+      }
+      continue;
+    }
     const analyze = { github: analyzeGithub, gitlab: analyzeGitlab, bitbucket: analyzeBitbucket, azure: analyzeAzure }[snap.platform];
     if (!analyze) throw new Error(`Unknown platform: ${snap.platform}`);
     const res = analyze(snap);
@@ -62,6 +75,12 @@ export function review(snapshots, { now } = {}) {
         }
       }
     }
+  }
+  const scanned = mcp.filter((m) => m.platform !== 'mcp-inventory');
+  for (const s of mcp.filter((m) => m.platform === 'mcp-inventory' && m.scope === 'project')) {
+    if (scanned.some((m) => m.name === s.name && m.target === s.target)) continue;
+    const message = `MCP server "${s.name}" is configured only for ${s.project || 'one project'} and was not seen in a repository scan.`;
+    findings.push({ id: hash(`${s.path}|${s.name}|local`), rule: 'local-only-mcp', severity: 'low', title: RULES['local-only-mcp'].title, agentId: null, platform: s.platform, repo: s.project || s.repo, path: s.path, line: 1, message, evidence: [s.target].filter(Boolean) });
   }
   findings.sort((x, y) => SEVERITIES.indexOf(x.severity) - SEVERITIES.indexOf(y.severity));
   const bySev = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));

@@ -10,6 +10,7 @@ import { diffReviews } from '../src/drift.js';
 import { collectGithub } from '../src/github/collect.js';
 import { collectGitlab } from '../src/gitlab/collect.js';
 import { scanLocal } from '../src/local.js';
+import { inventoryMcp } from '../src/mcp-inventory.js';
 import { evaluatePolicy } from '../src/propose.js';
 import { writeOutputs } from '../src/report/index.js';
 import { review, SEVERITIES } from '../src/review.js';
@@ -24,6 +25,7 @@ Usage:
   agent-access-review bitbucket --workspace <workspace> [--repo <slug>]   (token: BITBUCKET_TOKEN)
   agent-access-review azure --org <organization> [--project <project>]   (token: AZURE_DEVOPS_TOKEN)
   agent-access-review scan <dir> [--platform github|gitlab|bitbucket|azure] [--visibility public|private]
+  agent-access-review inventory-mcp [--root <dir>]
   agent-access-review report <snapshot.json>...
   agent-access-review diff <previous-review.json> <current-review.json>
   agent-access-review evaluate <snapshot.json> <policy.yml>
@@ -39,6 +41,7 @@ Options:
   --save-snapshot <file> Save collected data for later re-analysis
   --previous <file>      Compare this review with an earlier review.json
   --email <email>        Atlassian account email, when BITBUCKET_TOKEN is an API token
+  --root <dir>           Project directory to search for local MCP configs. Repeatable.
   --no-duo               Skip GitLab Duo agents and flows
   --fail-on <severity>   Exit 2 if a finding at or above this severity exists
   --quiet                No progress output
@@ -54,6 +57,7 @@ const { values: o, positionals: [cmd, ...args] } = (() => {
         out: { type: 'string', default: 'review-out' }, days: { type: 'string', default: '90' }, 'max-runs': { type: 'string' }, 'max-repos': { type: 'string' },
         url: { type: 'string' }, cache: { type: 'string' }, 'save-snapshot': { type: 'string' }, previous: { type: 'string' }, email: { type: 'string' }, 'no-duo': { type: 'boolean' }, 'fail-on': { type: 'string' },
         platform: { type: 'string' }, visibility: { type: 'string' }, quiet: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+        root: { type: 'string', multiple: true },
       },
     });
   } catch (e) { console.error(e.message); process.exit(1); }
@@ -103,6 +107,9 @@ async function main() {
     case 'scan':
       if (!args[0]) die('pass a directory');
       snaps = scanLocal(args[0], { platform: o.platform, visibility: o.visibility });
+      break;
+    case 'inventory-mcp':
+      snaps = [inventoryMcp({ roots: o.root })];
       break;
     case 'report':
       if (!args.length) die('pass at least one snapshot file');

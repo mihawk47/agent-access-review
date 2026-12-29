@@ -45,6 +45,9 @@ AZURE_DEVOPS_TOKEN=... agent-access-review azure --org acme --project payments
 
 # A checkout on disk, with no network access
 agent-access-review scan . --fail-on high
+
+# MCP servers installed for this user and for local projects
+agent-access-review inventory-mcp --root . --root ~/src/other-app
 ```
 
 Save snapshots to combine platforms in one report or to re-run the analysis later:
@@ -70,7 +73,9 @@ To test your own edit of a proposed policy against past runs:
 agent-access-review evaluate gh.snapshot.json review-out/proposals/<agent>.yml
 ```
 
-Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--previous <file>`, `--email <email>`, `--no-duo`, `--fail-on <severity>`.
+Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--previous <file>`, `--email <email>`, `--root <dir>`, `--no-duo`, `--fail-on <severity>`.
+
+`inventory-mcp` reads known user, managed, and project MCP config files. It does not use the network. `--root` can be repeated. If it is omitted, the command uses recently opened Cursor and VS Code workspaces and does not search the rest of the disk. If no project roots are found, that is recorded as a gap.
 
 `--cache` stores job details of finished GitHub runs. Those records do not change, so a later review can skip fetching them again.
 
@@ -85,6 +90,7 @@ Scheduled reviews: copy `examples/scheduled-github.yml`, `examples/scheduled-git
 | `findings.sarif` | Findings for code scanning tools |
 | `proposals/*.yml` | One proposed policy per agent. Nothing is applied. |
 | `drift.json` | Present when `--previous` was used |
+| `mcp-inventory.json` | Present after `inventory-mcp`. Server names and targets only. |
 
 ## What it covers
 
@@ -94,6 +100,8 @@ Scheduled reviews: copy `examples/scheduled-github.yml`, `examples/scheduled-git
 | Hosted agents | Copilot cloud agent, installed AI GitHub Apps | Duo flows and external agents | Pipelines agents declared in `bitbucket-pipelines.yml` | Copilot sessions are not exposed; those actions appear as the signed-in user |
 | Credentials | Actions secrets and the job token | CI/CD variables injected into every in-scope job | Workspace, repository, and deployment variables, plus the Pipelines OAuth token | Variable groups and service connections |
 | Config | MCP server configs in repositories | Same | Same | Same |
+
+`inventory-mcp` also reads MCP configs on the current machine: user-level files for Cursor, Claude Desktop, Claude Code, VS Code, Copilot, Codex, Windsurf, and Devin, plus project files under each `--root`. Each record keeps the device, user, client, path, scope, server name, transport, target, environment variable names, embedded credential field names, and whether the server is disabled.
 
 Owners come from CODEOWNERS, falling back to the last person who edited the file.
 
@@ -108,6 +116,7 @@ Owners come from CODEOWNERS, falling back to the last person who edited the file
 - **broad-access**: org-wide app installs, elevated roles, or permissive default tokens.
 - **idle-agent**: no runs in the window.
 - **embedded-credential**: a literal credential in an MCP config.
+- **local-only-mcp**: a project MCP server is on disk and was not seen in a repository scan.
 
 ## How usage is judged
 
@@ -143,7 +152,8 @@ GitLab and Bitbucket APIs can return variable values. Azure DevOps returns non-s
 - The reach of a personal access token is unknown unless a GitLab project or group token has a matching name.
 - Azure DevOps does not expose Copilot agent sessions.
 - Bitbucket Cloud does not report whether fork pull request pipelines run in the parent repository. That is treated as unknown.
-- Laptop agents and user-authorized OAuth apps are out of scope.
+- Laptop agent processes, chat history, and user-authorized OAuth apps are out of scope. `inventory-mcp` reads local MCP config files only.
+- Marketplace connectors and Claude.ai connectors that never write a local file are not inventoried.
 - An agent with no findings has not been certified safe.
 
 ## Contributing

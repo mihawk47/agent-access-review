@@ -1,6 +1,6 @@
 # Security
 
-agent-access-review is a read-only reviewer. It should never change GitHub, GitLab, Bitbucket, or Azure DevOps settings, and it should never keep secret values.
+agent-access-review is a read-only reviewer. It should never change GitHub, GitLab, Bitbucket, or Azure DevOps settings, never change MCP servers, and never keep secret values. `inventory-mcp` reads known MCP config files for the current user and named project roots. It does not crawl the disk or collect prompts, chat history, or tool output.
 
 ## Reporting a vulnerability
 
