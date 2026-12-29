@@ -94,6 +94,18 @@ test('recent IDE workspaces supply project roots', () => {
   assert.equal(snap.projects[0], path.resolve(project));
 });
 
+test('an unreadable project root is a gap and does not stop the inventory', () => {
+  const blocked = tmp();
+  fs.chmodSync(blocked, 0);
+  try {
+    const snap = inventoryMcp({ home: tmp(), roots: [blocked], user: 'dev', device: 'laptop' });
+    assert.equal(snap.servers.length, 0);
+    assert.ok(snap.gaps.some((g) => g.what === 'project MCP configs' || /could not be listed|not a directory/.test(g.reason)));
+  } finally {
+    fs.chmodSync(blocked, 0o755);
+  }
+});
+
 test('a parent root searches child projects and skips node_modules', () => {
   const parent = tmp();
   const child = path.join(parent, 'app');

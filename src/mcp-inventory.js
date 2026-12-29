@@ -11,6 +11,11 @@ const MAX_BYTES = 8 * 1024 * 1024;
 
 const exists = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const abs = (p) => (path.isAbsolute(p) ? path.normalize(p) : path.resolve(p));
+
+function readDir(dir) {
+  try { return fs.readdirSync(dir); } catch { return null; }
+}
 
 function currentUser() {
   try { return os.userInfo().username; } catch { return process.env.USER || process.env.USERNAME || 'unknown'; }
@@ -29,7 +34,7 @@ function fromUri(value) {
 
 function addRoot(out, value) {
   const dir = fromUri(value);
-  if (dir && isDir(dir)) out.add(path.resolve(dir));
+  if (dir && isDir(dir)) out.add(abs(dir));
 }
 
 /** Recently opened Cursor and VS Code workspaces. Missing IDE state is not an error. */
@@ -50,8 +55,9 @@ export function recentProjects(home, platform = process.platform) {
       } catch { /* unreadable IDE state is handled by the caller as a gap only when no roots remain */ }
     }
     const store = path.join(user, 'workspaceStorage');
-    if (!isDir(store)) continue;
-    for (const name of fs.readdirSync(store).slice(0, 200)) {
+    const names = isDir(store) ? readDir(store) : null;
+    if (!names) continue;
+    for (const name of names.slice(0, 200)) {
       const file = path.join(store, name, 'workspace.json');
       if (!exists(file)) continue;
       try {
@@ -69,13 +75,22 @@ function looksLikeProject(dir) {
 }
 
 /** A root is a project, or a parent whose children are projects. The disk is not crawled. */
-export function expandRoots(roots) {
+export function expandRoots(roots, gaps = []) {
   const out = new Set();
   for (const root of roots) {
-    const dir = path.resolve(root);
+    let dir;
+    try { dir = abs(root); } catch (e) {
+      gaps.push({ scope: root, what: root, reason: e.syscall === 'uv_cwd' ? 'The current directory could not be read.' : e.message });
+      continue;
+    }
     if (!isDir(dir)) continue;
     if (looksLikeProject(dir)) { out.add(dir); continue; }
-    for (const name of fs.readdirSync(dir)) {
+    const names = readDir(dir);
+    if (!names) {
+      gaps.push({ scope: dir, what: dir, reason: 'Directory could not be listed.' });
+      continue;
+    }
+    for (const name of names) {
       if (SKIP.has(name)) continue;
       const child = path.join(dir, name);
       if (isDir(child) && looksLikeProject(child)) out.add(child);
@@ -147,11 +162,15 @@ export function inventoryMcp({ home = os.homedir(), roots, platform = process.pl
     for (const s of readServers(file, gaps, user)) servers.push(record(meta, s));
   }
 
-  const discovered = roots?.length ? roots.map((r) => path.resolve(r)) : recentProjects(home, platform);
+  const discovered = [];
+  for (const root of roots?.length ? roots : recentProjects(home, platform)) {
+    try { discovered.push(abs(root)); }
+    catch (e) { gaps.push({ scope: user, what: root, reason: e.syscall === 'uv_cwd' ? 'The current directory could not be read. Pass an absolute --root.' : e.message }); }
+  }
   for (const root of discovered) {
     if (!isDir(root)) gaps.push({ scope: user, what: root, reason: 'Project root is not a directory.' });
   }
-  const projects = expandRoots(discovered);
+  const projects = expandRoots(discovered, gaps);
   if (!projects.length) gaps.push({ scope: user, what: 'project MCP configs', reason: 'No project roots were given or found in recent IDE workspaces.' });
   for (const project of projects) {
     for (const rel of MCP_PROJECT_FILES) {

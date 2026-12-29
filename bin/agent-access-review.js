@@ -151,4 +151,7 @@ async function main() {
   if (o['fail-on'] && r.findings.some((f) => SEVERITIES.indexOf(f.severity) <= SEVERITIES.indexOf(o['fail-on']))) process.exitCode = 2;
 }
 
-main().catch((e) => die(e.message + (e.url ? ` (${e.url})` : '')));
+main().catch((e) => {
+  if (e.syscall === 'uv_cwd') die('cannot read the current directory. cd to a readable folder such as your home directory and retry.');
+  die(e.message + (e.url ? ` (${e.url})` : ''));
+});

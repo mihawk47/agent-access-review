@@ -75,7 +75,7 @@ agent-access-review evaluate gh.snapshot.json review-out/proposals/<agent>.yml
 
 Other options: `--days`, `--max-runs`, `--max-repos`, `--out`, `--cache <dir>`, `--previous <file>`, `--email <email>`, `--root <dir>`, `--no-duo`, `--fail-on <severity>`.
 
-`inventory-mcp` reads known user, managed, and project MCP config files. It does not use the network. `--root` can be repeated. If it is omitted, the command uses recently opened Cursor and VS Code workspaces and does not search the rest of the disk. If no project roots are found, that is recorded as a gap.
+`inventory-mcp` reads known user, managed, and project MCP config files. It does not use the network. `--root` can be repeated. If it is omitted, the command uses recently opened Cursor and VS Code workspaces and does not search the rest of the disk. If no project roots are found, that is recorded as a gap. A project folder the process cannot list is also a gap. If Node cannot read the current directory, `cd` to a readable folder such as your home directory and retry.
 
 `--cache` stores job details of finished GitHub runs. Those records do not change, so a later review can skip fetching them again.
 
