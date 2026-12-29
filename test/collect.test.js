@@ -100,4 +100,13 @@ test('gitlab collector drops variable values', async () => {
   const r = review(s);
   assert.deepEqual(r.agents.map((a) => [a.kind, a.usage.runs]), [['ci-job', 1], ['duo-flow', 1]]);
   assert.equal(r.agents[1].grants[0].level, 'Developer');
+
+  // Instance-wide scan by an administrator.
+  const inst = { ...routes, '/api/v4/user': { username: 'root', is_admin: true }, '/api/v4/projects': [proj], '/api/v4/admin/ci/variables': [{ key: 'INSTANCE_DEPLOY_KEY', value: 'LEAK3', masked: true }] };
+  const s2 = await collectGitlab({ all: true, token: 't', url: 'https://gitlab.test', now, fetchImpl: fake(inst) });
+  assert.equal(s2.scope, 'gitlab.test');
+  assert.ok(!JSON.stringify(s2).includes('LEAK'));
+  const g = review(s2).agents[0].grants.find((x) => x.name === 'INSTANCE_DEPLOY_KEY');
+  assert.equal(g.scope, 'instance');
+  await assert.rejects(collectGitlab({ all: true, token: 't', now, fetchImpl: fake({ ...inst, '/api/v4/user': { username: 'amy', is_admin: false } }) }), /administrator/);
 });

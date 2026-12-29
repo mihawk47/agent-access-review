@@ -17,9 +17,11 @@ const isCredential = (v) => v.masked || v.hidden || looksSecret(v.key);
 function projectVars(snap, repo) {
   const own = arr(repo.variables).map((v) => ({ ...v, scope: 'project', owner: repo.name }));
   const groups = arr(snap.org?.groupVariables).filter((g) => repo.name.startsWith(g.group + '/')).sort((a, b) => b.group.length - a.group.length);
-  return [...own, ...groups.flatMap((g) => arr(g.variables).map((v) => ({ ...v, scope: 'group', owner: g.group })))];
+  const instance = arr(snap.org?.instanceVariables).map((v) => ({ ...v, scope: 'instance', owner: snap.scope }));
+  return [...own, ...groups.flatMap((g) => arr(g.variables).map((v) => ({ ...v, scope: 'group', owner: g.group }))), ...instance];
 }
-const varsKnown = (snap, repo) => Array.isArray(repo.variables) && arr(snap.org?.groupVariables).filter((g) => repo.name.startsWith(g.group + '/')).every((g) => Array.isArray(g.variables));
+const varsKnown = (snap, repo) => Array.isArray(repo.variables) && arr(snap.org?.groupVariables).filter((g) => repo.name.startsWith(g.group + '/')).every((g) => Array.isArray(g.variables))
+  && (snap.org?.instanceVariables === undefined || Array.isArray(snap.org.instanceVariables));
 
 function inScope(v, env) {
   const s = v.environment_scope || '*';
