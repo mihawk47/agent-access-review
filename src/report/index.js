@@ -59,4 +59,7 @@ export function writeOutputs(review, dir) {
   fs.writeFileSync(path.join(dir, 'findings.sarif'), JSON.stringify(toSarif(review), null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'report.html'), renderHtml(review));
   if (review.drift) fs.writeFileSync(path.join(dir, 'drift.json'), JSON.stringify(review.drift, null, 2) + '\n');
+  if (review.sources.some((s) => s.platform === 'mcp-inventory')) {
+    fs.writeFileSync(path.join(dir, 'mcp-inventory.json'), JSON.stringify(review.mcpServers.filter((m) => m.platform === 'mcp-inventory'), null, 2) + '\n');
+  }
 }

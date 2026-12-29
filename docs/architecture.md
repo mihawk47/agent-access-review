@@ -4,11 +4,11 @@ agent-access-review turns a GitHub organization, GitLab group, Bitbucket workspa
 
 ## Flow
 
-1. **Collect.** `src/github/collect.js`, `src/gitlab/collect.js`, `src/bitbucket/collect.js`, or `src/azure/collect.js` reads repositories, agent configuration, secret *names*, and recent runs. A local scan in `src/local.js` reads a checkout and records that history is unavailable.
+1. **Collect.** `src/github/collect.js`, `src/gitlab/collect.js`, `src/bitbucket/collect.js`, or `src/azure/collect.js` reads repositories, agent configuration, secret *names*, and recent runs. A local scan in `src/local.js` reads a checkout and records that history is unavailable. `src/mcp-inventory.js` reads known MCP config files for the current user and for project roots. It does not crawl the disk.
 2. **Analyze.** The matching analyzer finds agents from `src/catalog.js`, resolve owners, and estimate what each agent can reach.
 3. **Review.** `src/review.js` turns those facts into findings across every snapshot in the run. `src/propose.js` proposes a narrower policy and replays past runs against it.
 4. **Drift.** `src/drift.js` compares two `review.json` files: added and removed agents, grant changes, and new or resolved findings.
-5. **Report.** `src/report/` writes HTML, JSON, SARIF, one proposal file per agent, and `drift.json` when a previous review was supplied.
+5. **Report.** `src/report/` writes HTML, JSON, SARIF, one proposal file per agent, `drift.json` when a previous review was supplied, and `mcp-inventory.json` after an inventory run.
 
 Snapshots are the boundary between collection and analysis. `agent-access-review report` re-analyzes a saved snapshot without calling the platform again. Several snapshots can be reviewed together so one packet covers every connected SCM.
 
@@ -16,7 +16,7 @@ Snapshots are the boundary between collection and analysis. `agent-access-review
 
 - Workflow and CI files, after common token formats are redacted.
 - Secret and variable names, never values. GitLab, Bitbucket, and Azure DevOps can return values; the collector drops them immediately.
-- MCP configs reduced to server names, targets, and environment variable names.
+- MCP configs reduced to server names, targets, and environment variable names. Inventory records also keep the client, path, and scope. Secret values, prompts, chat history, and tool output are not kept.
 - Run and job conclusions, used only to judge whether a grant was exercised.
 
 Anything the token cannot read becomes a data gap. The report lists those gaps. A missing endpoint is a gap, not a silent omission.
