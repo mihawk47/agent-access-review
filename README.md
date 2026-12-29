@@ -176,6 +176,6 @@ GitLab and Bitbucket APIs can return variable values. Azure DevOps returns non-s
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/rules.md](docs/rules.md), and [docs/related-tools.md](docs/related-tools.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/rules.md](docs/rules.md), [docs/related-tools.md](docs/related-tools.md), and [docs/shadow-mcp-and-ci-agents.md](docs/shadow-mcp-and-ci-agents.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 Run `npm test`. After editing `scripts/make-demo.js`, run `node scripts/make-demo.js`.

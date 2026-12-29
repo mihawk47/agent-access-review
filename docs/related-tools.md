@@ -25,3 +25,5 @@ It does not start MCP servers, call tools, or scan server source code.
 | [Mihirajmera/agent-access-review](https://github.com/Mihirajmera/agent-access-review) | A differently scoped access review of MCP client configs and agent manifests, with compliance packets. This repository is [mihawk47/agent-access-review](https://github.com/mihawk47/agent-access-review). |
 
 Use a workflow linter for CI syntax and injection. Use an MCP scanner for server and tool risk. Use this review for the access those CI agents already hold, and for MCP configs that never appear in a repository scan.
+
+The two gaps are described in [shadow-mcp-and-ci-agents.md](shadow-mcp-and-ci-agents.md).
