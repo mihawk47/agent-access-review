@@ -19,6 +19,8 @@ export const RULES = {
   'embedded-credential': { title: 'Credential is stored in an MCP config', help: 'Rotate the credential and load it from the environment.' },
   'local-only-mcp': { title: 'MCP server is configured only on this machine or project', help: 'Confirm the server is approved, and commit or remove project configs that should be shared.' },
   'unapproved-mcp': { title: 'MCP server is not in the approved catalog', help: 'Remove the server, or add its name and target to the approved catalog after review.' },
+  'unpinned-mcp': { title: 'MCP server package is not pinned', help: 'Pin the package version, or replace it with an approved internal build. An unpinned install is a supply-chain trust boundary.' },
+  'third-party-mcp': { title: 'MCP server talks to a remote host', help: 'Treat this host as a trust boundary. Prefer an allowlisted internal MCP gateway. A compromise of that server can put untrusted tool results into the agent context.' },
 };
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 
@@ -43,6 +45,7 @@ export function review(snapshots, { now, catalog } = {}) {
           const message = `MCP server "${s.name}" has a literal credential in ${s.embeddedCredentials.join(', ')}.`;
           findings.push({ id: hash(`${s.path}|${s.name}|${message}`), rule: 'embedded-credential', severity: 'high', title: RULES['embedded-credential'].title, agentId: null, platform: snap.platform, repo: s.project || snap.scope, path: s.path, line: 1, message, evidence: [] });
         }
+        addMcpSupplyChain(findings, s, { platform: snap.platform, repo: s.project || snap.scope, path: s.path });
       }
       continue;
     }
@@ -74,6 +77,7 @@ export function review(snapshots, { now, catalog } = {}) {
             const message = `MCP server "${s.name}" has a literal credential in ${s.embeddedCredentials.join(', ')}.`;
             findings.push({ id: hash(`${repo.name}|${path}|${message}`), rule: 'embedded-credential', severity: 'high', title: RULES['embedded-credential'].title, agentId: null, platform: snap.platform, repo: repo.name, path, line: 1, message, evidence: [] });
           }
+          addMcpSupplyChain(findings, s, { platform: snap.platform, repo: repo.name, path, publicRepo: repo.public === true || repo.visibility === 'public' });
         }
       }
     }
@@ -99,12 +103,27 @@ export function review(snapshots, { now, catalog } = {}) {
     schemaVersion: 1, generatedAt: now || new Date().toISOString(), sources,
     summary: {
       agents: agents.length, mcpServers: mcp.length, findings: bySev, gaps: gaps.length, proposals: agents.filter((a) => a.proposal.changes.length).length,
+      mcpHosts: uniq(mcp.map((m) => m.host).filter(Boolean)).length,
+      unpinnedMcp: mcp.filter((m) => m.supplyChain?.includes('unpinned')).length,
+      remoteMcp: mcp.filter((m) => m.supplyChain?.includes('remote')).length,
       byPlatform: Object.fromEntries([...new Set(sources.map((s) => s.platform))].map((p) => [p, { agents: agents.filter((a) => a.platform === p).length, findings: findings.filter((f) => f.platform === p).length }])),
     },
     disclaimer: 'This review describes configured access and observed activity. An agent with no findings has not been certified safe.',
     catalog: catalog ? { path: catalog.path, servers: catalog.servers.length } : null,
     agents, mcpServers: mcp, findings, gaps,
   };
+}
+
+function addMcpSupplyChain(findings, s, { platform, repo, path, publicRepo = false }) {
+  const chain = arr(s.supplyChain);
+  if (chain.includes('unpinned')) {
+    const message = `MCP server "${s.name}" installs ${s.package} without a pinned version. A substituted release of that package would run with this client's privileges.`;
+    findings.push({ id: hash(`${repo}|${path}|${s.name}|unpinned`), rule: 'unpinned-mcp', severity: publicRepo ? 'high' : 'medium', title: RULES['unpinned-mcp'].title, agentId: null, platform, repo, path, line: 1, message, evidence: [s.target].filter(Boolean) });
+  }
+  if (chain.includes('remote')) {
+    const message = `MCP server "${s.name}" connects to ${s.host}. If that server is compromised, its tool descriptions and results are untrusted input to the agent.`;
+    findings.push({ id: hash(`${repo}|${path}|${s.name}|remote`), rule: 'third-party-mcp', severity: publicRepo ? 'high' : 'medium', title: RULES['third-party-mcp'].title, agentId: null, platform, repo, path, line: 1, message, evidence: [s.host || s.target].filter(Boolean) });
+  }
 }
 
 function assess(a, add, { days, users, label, local }) {

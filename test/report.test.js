@@ -28,6 +28,8 @@ test('mcp parsing and redaction', () => {
   assert.deepEqual(s.envVars, ['TOK']);
   assert.deepEqual(s.embeddedCredentials, ['query:api_key']);
   assert.equal(s.target, 'https://h.test/mcp');
+  assert.equal(s.host, 'h.test');
+  assert.ok(s.supplyChain.includes('remote'));
   assert.equal(summarizeMcp('.codex/config.toml', '[mcp_servers.x]\ncommand = "npx"\nargs = ["y"]\n')[0].target, 'npx y');
   assert.equal(redact('k=glpat-' + 'a'.repeat(20)), 'k=[REDACTED]');
   assert.equal(redact('https://u:${T}@h'), 'https://u:${T}@h');

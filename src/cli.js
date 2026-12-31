@@ -204,12 +204,12 @@ export function printReview(review, { out } = {}) {
   if (review.mcpServers.length) {
     console.log('\nMCP servers');
     console.log(table(
-      ['NAME', 'REPO', 'TARGET', 'CREDENTIALS', ...(review.catalog ? ['CATALOG'] : [])],
+      ['NAME', 'REPO', 'TARGET', 'TRUST', ...(review.catalog ? ['CATALOG'] : [])],
       review.mcpServers.map((m) => [
         m.name,
         m.repo || m.scope || '—',
         m.target || '—',
-        [...(m.embeddedCredentials || []).map((v) => `${v} embedded`), ...(m.envVars || [])].join(', ') || '—',
+        mcpTrust(m),
         ...(review.catalog ? [m.approval || '—'] : []),
       ]),
     ));
@@ -278,6 +278,43 @@ export function printEvaluate(result) {
     console.log('\nRuns that may be affected');
     for (const r of result.affectedRuns) console.log(`  ${day(r.at)} ${r.event || ''}  ${(r.reasons || []).join('; ')}`.replace(/\s+/g, ' ').trimEnd());
   }
+}
+
+function mcpTrust(m) {
+  const bits = [...(m.supplyChain || [])];
+  if (m.host) bits.push(m.host);
+  else if (m.package && m.pinned === false) bits.push(m.package);
+  return bits.length ? uniqTrust(bits) : '—';
+}
+
+function uniqTrust(bits) {
+  return [...new Set(bits)].join(', ');
+}
+
+export function matchMcpTargets(review, query) {
+  const q = query ? String(query).toLowerCase() : '';
+  const rows = [];
+  const seen = new Set();
+  for (const m of review.mcpServers || []) {
+    const key = `${m.name}|${m.target}|${m.host || ''}|${m.package || ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const hay = [m.name, m.target, m.host, m.package, m.repo, m.path, ...(m.supplyChain || [])].filter(Boolean).join(' ').toLowerCase();
+    if (q && !hay.includes(q)) continue;
+    const repos = (review.mcpServers || []).filter((x) => x.name === m.name && x.target === m.target).map((x) => x.repo || x.project || x.scope).filter(Boolean);
+    rows.push({ ...m, repos: [...new Set(repos)] });
+  }
+  return rows;
+}
+
+export function printMcpTargets(review, targets = matchMcpTargets(review)) {
+  const s = review.summary || {};
+  console.log(`${targets.length} MCP ${targets.length === 1 ? 'target' : 'targets'}, ${s.mcpHosts || 0} remote ${s.mcpHosts === 1 ? 'host' : 'hosts'}, ${s.unpinnedMcp || 0} unpinned, ${s.remoteMcp || 0} remote`);
+  if (!targets.length) return;
+  console.log(table(
+    ['NAME', 'HOST', 'PACKAGE', 'PINNED', 'TRUST', 'REPOS'],
+    targets.map((m) => [m.name, m.host || '—', m.package || '—', m.pinned == null ? '—' : m.pinned ? 'yes' : 'no', mcpTrust(m), (m.repos || []).join(', ') || '—']),
+  ));
 }
 
 export function printFindingsList(review) {

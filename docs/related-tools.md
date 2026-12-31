@@ -10,6 +10,7 @@ agent-access-review is a read-only access review for AI agents that run in sourc
 - Whether that access was used in the last 90 days.
 - A proposed narrower policy, replayed against past runs. Nothing is applied.
 - MCP servers named in repository configs, and MCP configs on the current machine. Secret values are dropped.
+- On GitHub, public CI agents and committed MCP configs, including user-owned repositories, plus unpinned packages and remote MCP hosts. See [recon.md](recon.md).
 
 It does not start MCP servers, call tools, or scan server source code.
 
