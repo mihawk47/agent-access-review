@@ -1,6 +1,6 @@
 # Architecture
 
-agent-access-review turns a GitHub organization, GitLab group, Bitbucket workspace, or Azure DevOps organization into a review packet for each AI agent. It reads configuration and history. It does not change settings. How this differs from MCP server scanners is in [related-tools.md](related-tools.md).
+agent-access-review turns a GitHub organization, GitLab group, Bitbucket workspace, or Azure DevOps organization into a review packet for each AI agent. It reads configuration and history. It does not change settings. How this differs from MCP server scanners is in [related-tools.md](related-tools.md). Authorized public recon is in [recon.md](recon.md).
 
 ## Flow
 

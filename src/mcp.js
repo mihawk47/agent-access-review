@@ -31,6 +31,37 @@ function serversOf(path, text) {
 const refs = (s) => [...str(s).matchAll(/\$\{(?:env:)?([A-Za-z_]\w*)(?::-[^}]*)?\}|\{env:([A-Za-z_]\w*)\}|\$([A-Z_][A-Z0-9_]+)/g)].map((m) => m[1] || m[2] || m[3]);
 const isLiteral = (v) => typeof v === 'string' && v.length >= 8 && !refs(v).length && !/^(<|your|xxx|changeme|todo|example|placeholder)/i.test(v);
 
+const PINNED = (v) => Boolean(v) && !/^(latest|\*|x)$/i.test(v) && !/[~^<>*]/.test(v);
+
+/** Classify an MCP target for supply-chain review. Secret values are never kept. */
+export function classifyMcpTarget({ command = [], url = '' } = {}) {
+  const cmd = command.map(str);
+  const joined = cmd.join(' ');
+  const rawUrl = str(url);
+  const out = { package: null, version: null, pinned: null, host: null, supplyChain: [] };
+  if (rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol === 'http:' || u.protocol === 'https:') {
+        out.host = u.host;
+        if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1' && u.hostname !== '::1') out.supplyChain.push('remote');
+      }
+    } catch { /* keep host empty */ }
+  }
+  const npx = /\b(?:npx|pnpm\s+dlx|bunx|yarn\s+dlx)\b/.test(joined)
+    && /(?:npx|pnpm\s+dlx|bunx|yarn\s+dlx)(?:\s+-[^\s]+)*\s+(@?[\w.-]+(?:\/[\w.-]+)?)(?:@([^\s]+))?/.exec(joined);
+  const uvx = /\b(?:uvx|uv\s+tool\s+run)\b/.test(joined)
+    && /(?:uvx|uv\s+tool\s+run)(?:\s+-[^\s]+)*\s+([\w.-]+)(?:==([^\s]+))?/.exec(joined);
+  const hit = npx || uvx;
+  if (hit) {
+    out.package = hit[1];
+    out.version = hit[2] || null;
+    out.pinned = PINNED(out.version);
+    if (!out.pinned) out.supplyChain.push('unpinned');
+  }
+  return out;
+}
+
 /** Reduce an MCP config to non-sensitive facts. Literal credential values are never kept. */
 export function summarizeMcp(path, text) {
   const servers = serversOf(path, text);
@@ -48,6 +79,7 @@ export function summarizeMcp(path, text) {
     }
     const cmd = [...arr(s.command), ...arr(s.args)].map(str);
     const rawUrl = str(s.url || s.serverUrl || s.httpUrl);
+    const risk = classifyMcpTarget({ command: cmd, url: rawUrl });
     let target = cmd.join(' ');
     if (rawUrl) {
       try {
@@ -62,6 +94,11 @@ export function summarizeMcp(path, text) {
       if (v && (isLiteral(v) || v.includes(REDACTED))) { embedded.push(m[1]); target = target.replace(v, REDACTED); }
       else if (a.includes(REDACTED)) embedded.push('argument');
     });
-    return { name, transport: rawUrl ? 'remote' : 'local', target: redact(target).slice(0, 200), envVars: uniq([...envVars]), embeddedCredentials: uniq(embedded), disabled: s.disabled === true || s.enabled === false };
+    return {
+      name, transport: rawUrl ? 'remote' : 'local', target: redact(target).slice(0, 200),
+      envVars: uniq([...envVars]), embeddedCredentials: uniq(embedded),
+      disabled: s.disabled === true || s.enabled === false,
+      package: risk.package, version: risk.version, pinned: risk.pinned, host: risk.host, supplyChain: risk.supplyChain,
+    };
   });
 }

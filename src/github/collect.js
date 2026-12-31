@@ -4,15 +4,16 @@ import { isMcpFile, summarizeMcp } from '../mcp.js';
 import { CODEOWNERS_PATHS } from '../owners.js';
 import { arr, daysAgo, mapLimit, redact, str, uniq } from '../util.js';
 import { calleeKey, inspectWorkflow, isWorkflow, localRefs, parseCallee } from './analyze.js';
+import { findQueries, qualifySearch, searchGithubRepos } from './search.js';
 
 const COPILOT_SETUP = '.github/workflows/copilot-setup-steps.yml';
 const isCopilotRun = (p) => /^dynamic\/(copilot-swe-agent\/|agents\/copilot-swe-agent)/.test(p || '');
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 
-export async function collectGithub({ org, repos: only, token, apiUrl = 'https://api.github.com', days = 90, maxRuns = 100, maxRepos = 500, concurrency = 4, cache = null, fetchImpl, log = () => {}, now = new Date().toISOString() }) {
+export async function collectGithub({ org, user, repos: only, token, apiUrl = 'https://api.github.com', days = 90, maxRuns = 100, maxRepos = 500, concurrency = 4, cache = null, fetchImpl, log = () => {}, now = new Date().toISOString(), search, find, publicOnly = false, history: readHistory = true }) {
   const api = createClient({ baseUrl: apiUrl, fetchImpl, headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
   const since = daysAgo(now, days);
-  const snap = { schemaVersion: 1, platform: 'github', scope: org || only[0], mode: 'api', collectedAt: now, windowDays: days, org: {}, repos: [], gaps: [] };
+  const snap = { schemaVersion: 1, platform: 'github', scope: org || user || only?.[0] || 'search', mode: 'api', collectedAt: now, windowDays: days, org: {}, repos: [], gaps: [] };
   const gap = (scope, what, reason) => snap.gaps.push({ scope, what, reason: String(reason?.message || reason) });
   const apiHost = new URL(apiUrl).host;
   if (apiHost !== 'api.github.com') gap(snap.scope, 'GitHub Enterprise Server', `Using ${apiHost}. Endpoints this server does not provide are listed as gaps.`);
@@ -21,8 +22,19 @@ export async function collectGithub({ org, repos: only, token, apiUrl = 'https:/
 
   let repos;
   if (only?.length) repos = await Promise.all(only.map((r) => api.get(`/repos/${r}`)));
-  else {
-    const r = await api.list(`/orgs/${org}/repos?type=all`, { max: maxRepos });
+  else if (search || find) {
+    const kinds = find === 'all' || find === true ? ['agents', 'mcp'] : arr(find);
+    const queries = search
+      ? arr(search).map((q) => qualifySearch(q, { org, user, publicOnly }))
+      : findQueries({ org, user, find: kinds.length ? kinds : ['agents', 'mcp'], publicOnly });
+    const names = await searchGithubRepos(api, queries, { maxRepos, gap, log });
+    repos = await mapLimit(names, concurrency, (n) => api.get(`/repos/${n}`));
+  } else if (user) {
+    const r = await api.list(`/users/${user}/repos?type=owner`, { max: maxRepos });
+    if (r.truncated) gap(user, 'repositories', `Stopped after ${maxRepos} repositories (raise --max-repos).`);
+    repos = publicOnly ? r.items.filter((x) => !x.private) : r.items;
+  } else {
+    const r = await api.list(`/orgs/${org}/repos?type=${publicOnly ? 'public' : 'all'}`, { max: maxRepos });
     if (r.truncated) gap(org, 'repositories', `Stopped after ${maxRepos} repositories (raise --max-repos).`);
     repos = r.items;
   }
@@ -50,7 +62,7 @@ export async function collectGithub({ org, repos: only, token, apiUrl = 'https:/
       catch (e) { gap(org, `repositories of app ${i.slug}`, e); }
     }
   } else {
-    gap(snap.scope, 'organization settings', 'Scanned individual repositories; pass --org to include apps and the Copilot policy.');
+    gap(snap.scope, 'organization settings', 'Scanned user or individual repositories; pass --org to include apps and the Copilot policy.');
   }
 
   const readFile = async (full, path, ref) => redact(await api.text(`/repos/${full}/contents/${enc(path)}?ref=${encodeURIComponent(ref)}`, { accept: 'application/vnd.github.raw+json' }));
@@ -189,17 +201,19 @@ export async function collectGithub({ org, repos: only, token, apiUrl = 'https:/
       }
       for (const p of agentWfs) {
         const wf = registered.find((w) => w.path === p);
-        repo.history[p] = wf ? await history(full, wf, true) : { status: 'unavailable', note: 'Workflow is not registered with GitHub Actions.', runs: [] };
+        repo.history[p] = !readHistory ? { status: 'unavailable', note: 'Run history was skipped (--no-history).', runs: [] }
+          : wf ? await history(full, wf, true) : { status: 'unavailable', note: 'Workflow is not registered with GitHub Actions.', runs: [] };
       }
     }
     if (copilotOn || copilotWf) {
-      repo.copilotHistory = copilotWf ? await history(full, copilotWf, false) : { status: 'complete', runs: [] };
+      repo.copilotHistory = !readHistory ? { status: 'unavailable', note: 'Run history was skipped (--no-history).', runs: [] }
+        : copilotWf ? await history(full, copilotWf, false) : { status: 'complete', runs: [] };
       [repo.agentSecrets, repo.agentOrgSecrets] = await Promise.all([
         attempt(full, 'agents secrets', () => names(`/repos/${full}/agents/secrets`)),
         attempt(full, 'organization agents secrets', () => names(`/repos/${full}/agents/organization-secrets`)),
       ]);
     }
-    if (agentWfs.length || copilotWf || sampled.has(full)) repo.activity = await activity(full);
+    if (readHistory && (agentWfs.length || copilotWf || sampled.has(full))) repo.activity = await activity(full);
     return repo;
   });
   snap.repos = collected;

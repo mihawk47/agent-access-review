@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { collectAzure } from '../src/azure/collect.js';
 import { collectBitbucket } from '../src/bitbucket/collect.js';
 import { fileCache } from '../src/cache.js';
-import { matchAgents, printAgent, printAgents, printCatalog, printCatalogCheck, printDrift, printEvaluate, printFindingsList, printInventory, printReview } from '../src/cli.js';
+import { matchAgents, matchMcpTargets, printAgent, printAgents, printCatalog, printCatalogCheck, printDrift, printEvaluate, printFindingsList, printInventory, printMcpTargets, printReview } from '../src/cli.js';
 import { diffReviews } from '../src/drift.js';
 import { collectGithub } from '../src/github/collect.js';
 import { collectGitlab } from '../src/gitlab/collect.js';
@@ -21,7 +21,7 @@ import { arr, parseYaml } from '../src/util.js';
 const HELP = `agent-access-review — read-only access review for AI agents on GitHub, GitLab, Bitbucket, and Azure DevOps
 
 Usage:
-  agent-access-review github --org <org> | --repo <owner/name>   (token: GITHUB_TOKEN)
+  agent-access-review github --org <org> | --user <login> | --repo <owner/name> | --find agents|mcp | --search <query>
   agent-access-review gitlab --group <group> | --project <group/name>   (token: GITLAB_TOKEN)
   agent-access-review gitlab --all        every project on the instance (GitLab administrator)
   agent-access-review bitbucket --workspace <workspace> [--repo <slug>]   (token: BITBUCKET_TOKEN)
@@ -34,6 +34,7 @@ Usage:
   agent-access-review agents [review.json|snapshot.json] [--query <text>]
   agent-access-review agent <id-or-name> [review.json|snapshot.json]
   agent-access-review findings [review.json|snapshot.json]
+  agent-access-review mcp-targets [review.json|snapshot.json] [--query <text>]
   agent-access-review diff <previous-review.json> <current-review.json>
   agent-access-review evaluate <snapshot.json> <policy.yml>
   agent-access-review demo
@@ -67,17 +68,29 @@ Examples:
 `;
 
 const COMMAND_HELP = {
-  github: `agent-access-review github — review AI agents in a GitHub organization or repositories
+  github: `agent-access-review github — review AI agents in a GitHub organization, user account, or repositories
 
 Usage:
   agent-access-review github --org <org>
+  agent-access-review github --user <login>
   agent-access-review github --repo <owner/name>
+  agent-access-review github --find agents|mcp [--user <login>|--org <org>] [--public] [--no-history]
+  agent-access-review github --search <query> [--user <login>|--org <org>] [--public] [--no-history]
 
-Prints agents, access, findings, and gaps. Writes review-out/, including the HTML report.
-Token: GITHUB_TOKEN or GH_TOKEN.
+Prints agents, access, MCP targets, findings, and gaps. Writes review-out/, including the HTML report.
+Token: GITHUB_TOKEN or GH_TOKEN. --find and --search need a token with code search access.
 
-  --org <org>            Organization to review
+--org remains the main path for a GitHub organization (apps, org secrets, Copilot policy).
+--user reviews a personal account. --find and --search can run with --org, with --user,
+or with neither; pass --public to stay on public repositories.
+
+  --org <org>            GitHub organization to review
+  --user <login>         Personal GitHub account to review
   --repo <owner/name>    One repository. Repeatable.
+  --find agents|mcp      Discover files with code search, then review those repos
+  --search <query>       GitHub code search query. Repeatable.
+  --public               Limit listing and search to public repositories
+  --no-history           Skip run history. Faster for recon; unused-write is not produced.
   --url <url>            GitHub Enterprise API URL
   --cache <dir>          Reuse finished job details from a previous review
   --json                 Print the review JSON to stdout
@@ -85,7 +98,12 @@ Token: GITHUB_TOKEN or GH_TOKEN.
 
 Examples:
   GITHUB_TOKEN=... agent-access-review github --org acme
-  GITHUB_TOKEN=... agent-access-review github --repo acme/api --out review-out
+  GITHUB_TOKEN=... agent-access-review github --org acme --find agents --public --no-history
+  GITHUB_TOKEN=... agent-access-review github --org acme --find mcp --public
+  GITHUB_TOKEN=... agent-access-review github --user mihawk47 --public
+  GITHUB_TOKEN=... agent-access-review github --repo mihawk47/agent-access-review
+  GITHUB_TOKEN=... agent-access-review github --find agents --public --no-history
+  GITHUB_TOKEN=... agent-access-review github --search 'org:acme path:.github/workflows claude-code-action'
 `,
   gitlab: `agent-access-review gitlab — review AI agents in a GitLab group, project, or instance
 
@@ -213,6 +231,19 @@ Examples:
   agent-access-review findings
   agent-access-review findings review-out/review.json --json
 `,
+  'mcp-targets': `agent-access-review mcp-targets — list MCP hosts and packages from a review
+
+Usage:
+  agent-access-review mcp-targets [review.json|snapshot.json] [--query <text>]
+
+Reads review-out/review.json when no file is given. Use this after a public or org
+review to see which MCP servers a supply-chain compromise would reach.
+
+Examples:
+  agent-access-review mcp-targets
+  agent-access-review mcp-targets --query unpinned
+  agent-access-review mcp-targets review-out/review.json --json
+`,
   diff: `agent-access-review diff — compare two review.json files
 
 Usage:
@@ -251,12 +282,13 @@ const { values: o, positionals: [cmd, ...args] } = (() => {
     return parseArgs({
       allowPositionals: true,
       options: {
-        org: { type: 'string' }, repo: { type: 'string', multiple: true }, all: { type: 'boolean' }, group: { type: 'string' }, project: { type: 'string', multiple: true },
+        org: { type: 'string' }, user: { type: 'string' }, repo: { type: 'string', multiple: true }, all: { type: 'boolean' }, group: { type: 'string' }, project: { type: 'string', multiple: true },
         workspace: { type: 'string' },
         out: { type: 'string', default: 'review-out' }, days: { type: 'string', default: '90' }, 'max-runs': { type: 'string' }, 'max-repos': { type: 'string' },
         url: { type: 'string' }, cache: { type: 'string' }, 'save-snapshot': { type: 'string' }, previous: { type: 'string' }, email: { type: 'string' }, 'no-duo': { type: 'boolean' }, 'fail-on': { type: 'string' },
         platform: { type: 'string' }, visibility: { type: 'string' }, quiet: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         root: { type: 'string', multiple: true }, catalog: { type: 'string' }, json: { type: 'boolean' }, query: { type: 'string' },
+        find: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, public: { type: 'boolean' }, 'no-history': { type: 'boolean' },
       },
     });
   } catch (e) { console.error(e.message); process.exit(1); }
@@ -288,6 +320,12 @@ function inspect(file) {
     else if (!o.quiet) printFindingsList(r);
     return;
   }
+  if (cmd === 'mcp-targets') {
+    const targets = matchMcpTargets(r, o.query);
+    if (o.json) console.log(JSON.stringify(targets, null, 2));
+    else if (!o.quiet) printMcpTargets(r, targets);
+    return;
+  }
   const query = args[0];
   if (!query) die('pass an agent id or name. Example: agent-access-review agent "Issue triage"');
   const hits = matchAgents(r, query);
@@ -314,10 +352,18 @@ async function main() {
   let snaps;
   switch (cmd) {
     case 'github': {
-      if (!o.org && !o.repo) die('pass --org or --repo. Example: agent-access-review github --org acme');
+      if (!o.org && !o.user && !o.repo && !o.search && !o.find) die('pass --org, --user, --repo, --find, or --search. Example: agent-access-review github --org acme');
+      if (o.org && o.user) die('--org and --user cannot be combined');
+      if (o.find && o.repo) die('--find cannot be combined with --repo');
       const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+      if ((o.find || o.search) && !token) die('code search needs GITHUB_TOKEN. Fine-grained tokens need Contents read on the repositories being searched.');
       if (!token) log('warning: GITHUB_TOKEN is not set; only public data is visible');
-      snaps = [await collectGithub({ ...common, org: o.org, repos: o.repo, token, apiUrl: o.url, cache: fileCache(o.cache) })];
+      const find = o.find?.includes('all') ? ['agents', 'mcp'] : o.find;
+      if (find?.some((k) => !['agents', 'mcp'].includes(k))) die('--find must be agents, mcp, or all');
+      snaps = [await collectGithub({
+        ...common, org: o.org, user: o.user, repos: o.repo, token, apiUrl: o.url, cache: fileCache(o.cache),
+        search: o.search, find, publicOnly: o.public, history: !o['no-history'],
+      })];
       break;
     }
     case 'gitlab': {
@@ -376,6 +422,7 @@ async function main() {
     case 'agents':
     case 'agent':
     case 'findings':
+    case 'mcp-targets':
       inspect(cmd === 'agent' ? args[1] : args[0]);
       return;
     case 'diff': {

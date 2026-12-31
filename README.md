@@ -23,9 +23,16 @@ From a clone, `npm link` puts `agent-access-review` on your PATH. After the pack
 Run `npm link` in the clone to put `agent-access-review` on your PATH, or call `node bin/agent-access-review.js` directly.
 
 ```sh
-# GitHub organization, or single repositories
+# GitHub organization (apps, org secrets, Copilot policy)
 GITHUB_TOKEN=... agent-access-review github --org acme
+GITHUB_TOKEN=... agent-access-review github --org acme --find all --public --no-history
 GITHUB_TOKEN=... agent-access-review github --repo acme/api
+# Personal account or a single public repository
+GITHUB_TOKEN=... agent-access-review github --user mihawk47 --public
+GITHUB_TOKEN=... agent-access-review github --repo mihawk47/agent-access-review
+# Public recon across GitHub, no org required
+GITHUB_TOKEN=... agent-access-review github --find agents --public --no-history
+agent-access-review mcp-targets
 # GitHub Enterprise Server
 GITHUB_TOKEN=... agent-access-review github --org acme --url https://github.example.com/api/v3
 
@@ -135,6 +142,8 @@ Owners come from CODEOWNERS, falling back to the last person who edited the file
 - **embedded-credential**: a literal credential in an MCP config.
 - **local-only-mcp**: a project MCP server is on disk and was not seen in a repository scan.
 - **unapproved-mcp**: an MCP server is missing from the approved catalog, or its target is not approved for that name.
+- **unpinned-mcp**: an MCP client installs a package without a pinned version.
+- **third-party-mcp**: an MCP client connects to a remote host. A compromise of that host is untrusted input to the agent.
 
 ## How usage is judged
 
@@ -176,6 +185,6 @@ GitLab and Bitbucket APIs can return variable values. Azure DevOps returns non-s
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/rules.md](docs/rules.md), [docs/related-tools.md](docs/related-tools.md), and [docs/shadow-mcp-and-ci-agents.md](docs/shadow-mcp-and-ci-agents.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/rules.md](docs/rules.md), [docs/related-tools.md](docs/related-tools.md), [docs/shadow-mcp-and-ci-agents.md](docs/shadow-mcp-and-ci-agents.md), and [docs/recon.md](docs/recon.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 Run `npm test`. After editing `scripts/make-demo.js`, run `node scripts/make-demo.js`.

@@ -30,6 +30,11 @@ test('demo prints agents, access, findings, and still writes HTML', () => {
   assert.match(one, /Proposed policy/);
   const findings = cli('findings', path.join(out, 'review.json'));
   assert.match(findings, /untrusted-input/);
+  const targets = cli('mcp-targets', path.join(out, 'review.json'));
+  assert.match(targets, /MCP target/);
+  assert.match(cli('github', '--help'), /github --org/);
+  assert.match(cli('github', '--help'), /--user <login>/);
+  assert.match(cli('mcp-targets', '--help'), /mcp-targets/);
   const evaluated = cli('evaluate', path.join(root, 'demo/github.json'), path.join(out, 'proposals', fs.readdirSync(path.join(out, 'proposals')).find((f) => f.startsWith('github-'))));
   assert.match(evaluated, /would fail/);
   const drift = cli('diff', path.join(out, 'review.json'), path.join(out, 'review.json'));

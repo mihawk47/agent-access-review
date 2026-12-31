@@ -52,6 +52,14 @@ A project MCP server is present on disk and was not seen in a repository scan. T
 
 `--catalog` was supplied, and a discovered MCP server is not in that catalog. The name must match. If the catalog entry lists targets, the target must match as well. The finding does not claim the server is unsafe. Without a catalog, this rule is not applied.
 
+## unpinned-mcp
+
+The MCP client installs a package with `npx`, `pnpm dlx`, `bunx`, `yarn dlx`, or `uvx` and does not pin a version. A substituted release of that package would run with the client's privileges. Public repositories raise this as high. The finding names the package. It does not include exploit steps.
+
+## third-party-mcp
+
+The MCP client connects to a remote host that is not localhost. If that server is compromised, its tool descriptions and results are untrusted input to the agent. Public repositories raise this as high. Localhost is not flagged. The finding names the host. It does not include exploit steps.
+
 ## What is not a finding
 
 Missing data is a gap, not a finding. Incomplete history produces unknown usage. The review does not claim that an agent is safe.

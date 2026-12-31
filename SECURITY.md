@@ -16,4 +16,6 @@ We will acknowledge the report, investigate it, and say whether a fix is planned
 
 In scope: secret values retained in snapshots or reports, the collector sending credentials to another host, and the collector making a write request.
 
-Out of scope: findings produced by reviewing an organization you are authorized to review, and missing agents that are outside the documented catalog.
+Out of scope: findings produced by reviewing an organization you are authorized to review, missing agents that are outside the documented catalog, and authorized reviews of public repositories.
+
+Use `--find` and `--search` only against organizations and public repositories you are allowed to test. The tool lists agent configs and MCP trust boundaries. It does not exploit servers or produce payloads.
