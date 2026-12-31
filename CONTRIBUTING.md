@@ -15,14 +15,16 @@ npm run demo
 ## Where changes go
 
 - `src/catalog.js`: recognized actions, CLIs, images, apps, GitLab templates, and MCP config paths. Most new agents belong here.
+- `src/github/search.js`: GitHub code-search queries for `--find` and `--search`.
+- `src/mcp.js`: MCP config parsing, including package pin status and remote hosts.
 - `src/mcp-inventory.js`: local MCP inventory for the current user and project roots.
 - `src/mcp-catalog.js`: approved MCP catalog matching.
-- `src/cli.js`: terminal output for reviews, agent search, inventory, and catalog commands.
+- `src/cli.js`: terminal output for reviews, agent search, MCP targets, inventory, and catalog commands.
 - `src/github/`, `src/gitlab/`, `src/bitbucket/`, and `src/azure/`: collection and analysis for each platform.
 - `src/drift.js`: comparison of two review results.
 - `src/review.js` and `src/propose.js`: findings and proposed policies.
 - `src/report/`: HTML, JSON, and SARIF output.
-- `docs/architecture.md` and `docs/rules.md`: how the review is put together and what each finding means.
+- `docs/architecture.md`, `docs/rules.md`, and `docs/recon.md`: how the review is put together, what each finding means, and GitHub public recon.
 
 Keep collection read-only. The HTTP client refuses writes, and tests should keep doing that.
 

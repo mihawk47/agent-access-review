@@ -4,11 +4,11 @@ agent-access-review turns a GitHub organization, GitLab group, Bitbucket workspa
 
 ## Flow
 
-1. **Collect.** `src/github/collect.js`, `src/gitlab/collect.js`, `src/bitbucket/collect.js`, or `src/azure/collect.js` reads repositories, agent configuration, secret *names*, and recent runs. A local scan in `src/local.js` reads a checkout and records that history is unavailable. `src/mcp-inventory.js` reads known MCP config files for the current user and for project roots. It does not crawl the disk.
-2. **Analyze.** The matching analyzer finds agents from `src/catalog.js`, resolve owners, and estimate what each agent can reach.
-3. **Review.** `src/review.js` turns those facts into findings across every snapshot in the run. `src/propose.js` proposes a narrower policy and replays past runs against it. When `--catalog` is supplied, `src/mcp-catalog.js` marks each MCP server approved or unapproved.
+1. **Collect.** `src/github/collect.js`, `src/gitlab/collect.js`, `src/bitbucket/collect.js`, or `src/azure/collect.js` reads repositories, agent configuration, secret *names*, and recent runs. GitHub `--find` and `--search` use `src/github/search.js` to discover repositories with code search before collection. A local scan in `src/local.js` reads a checkout and records that history is unavailable. `src/mcp-inventory.js` reads known MCP config files for the current user and for project roots. It does not crawl the disk.
+2. **Analyze.** The matching analyzer finds agents from `src/catalog.js`, resolve owners, and estimate what each agent can reach. `src/mcp.js` reduces MCP configs to names, targets, packages, pin status, and remote hosts.
+3. **Review.** `src/review.js` turns those facts into findings across every snapshot in the run. `src/propose.js` proposes a narrower policy and replays past runs against it. When `--catalog` is supplied, `src/mcp-catalog.js` marks each MCP server approved or unapproved. Unpinned packages and remote MCP hosts become `unpinned-mcp` and `third-party-mcp`.
 4. **Drift.** `src/drift.js` compares two `review.json` files: added and removed agents, grant changes, and new or resolved findings.
-5. **Report.** `src/report/` writes HTML, JSON, SARIF, one proposal file per agent, `drift.json` when a previous review was supplied, and `mcp-inventory.json` after an inventory run. `src/cli.js` prints the same review in the terminal: agents, access, findings, and gaps. `agents`, `agent`, and `findings` inspect a saved review.
+5. **Report.** `src/report/` writes HTML, JSON, SARIF, one proposal file per agent, `drift.json` when a previous review was supplied, and `mcp-inventory.json` after an inventory run. `src/cli.js` prints the same review in the terminal: agents, access, MCP servers, findings, and gaps. `agents`, `agent`, `findings`, and `mcp-targets` inspect a saved review.
 
 Snapshots are the boundary between collection and analysis. `agent-access-review report` re-analyzes a saved snapshot without calling the platform again. Several snapshots can be reviewed together so one packet covers every connected SCM.
 
@@ -16,7 +16,7 @@ Snapshots are the boundary between collection and analysis. `agent-access-review
 
 - Workflow and CI files, after common token formats are redacted.
 - Secret and variable names, never values. GitLab, Bitbucket, and Azure DevOps can return values; the collector drops them immediately.
-- MCP configs reduced to server names, targets, and environment variable names. Inventory records also keep the client, path, and scope. Secret values, prompts, chat history, and tool output are not kept.
+- MCP configs reduced to server names, targets, package names, pin status, remote hosts, and environment variable names. Inventory records also keep the client, path, and scope. Secret values, prompts, chat history, and tool output are not kept.
 - Run and job conclusions, used only to judge whether a grant was exercised.
 
 Anything the token cannot read becomes a data gap. The report lists those gaps. A missing endpoint is a gap, not a silent omission.
