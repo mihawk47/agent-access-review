@@ -3,30 +3,46 @@ import { uniq } from '../util.js';
 
 const actionNeedles = uniq(Object.keys(GITHUB_ACTIONS).map((k) => k.split('/').slice(0, 2).join('/')));
 
-export function qualifySearch(query, { org, user, publicOnly } = {}) {
+/** REST `/search/code` allows at most five AND/OR/NOT operators and rejects parenthesized groups. */
+const MAX_OR_TERMS = 4;
+
+export function qualifySearch(query, { org, user } = {}) {
   const parts = [];
   if (org && !/\borg:/.test(query)) parts.push(`org:${org}`);
   if (user && !/\buser:/.test(query) && !/\borg:/.test(query)) parts.push(`user:${user}`);
-  if (publicOnly && !/\bis:public\b/.test(query)) parts.push('is:public');
   parts.push(query.trim());
   return parts.filter(Boolean).join(' ');
 }
 
-function orGroup(terms, field) {
-  const inner = terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(' OR ');
-  return terms.length === 1 ? `${field ? `${field}:` : ''}${inner}` : `${field ? `${field}:` : ''}(${inner})`;
+function quoteTerm(t) {
+  return /[/\s.]/.test(t) ? `"${t}"` : t;
+}
+
+/** Split terms into REST-legal OR queries. No parentheses. */
+export function orQueries(terms, { prefix = '', field } = {}) {
+  const out = [];
+  for (let i = 0; i < terms.length; i += MAX_OR_TERMS) {
+    const slice = terms.slice(i, i + MAX_OR_TERMS).map((t) => (field ? `${field}:${t}` : quoteTerm(t)));
+    const body = slice.join(' OR ');
+    out.push([prefix, body].filter(Boolean).join(' '));
+  }
+  return out;
 }
 
 /** Code-search queries that find CI agents or committed MCP configs. */
-export function findQueries({ org, user, find = ['agents', 'mcp'], publicOnly = false } = {}) {
+export function findQueries({ org, user, find = ['agents', 'mcp'] } = {}) {
   const kinds = new Set(find);
   const q = [];
   if (kinds.has('agents') || kinds.has('all')) {
-    q.push(qualifySearch(`path:.github/workflows ${orGroup(actionNeedles)}`, { org, user, publicOnly }));
+    for (const body of orQueries(actionNeedles, { prefix: 'path:.github/workflows' })) {
+      q.push(qualifySearch(body, { org, user }));
+    }
   }
   if (kinds.has('mcp') || kinds.has('all')) {
     const files = uniq(MCP_FILES.filter((f) => /mcp|opencode|\.toml$/.test(f)).map((f) => f.split('/').pop()));
-    q.push(qualifySearch(files.map((f) => `filename:${f}`).join(' OR '), { org, user, publicOnly }));
+    for (const body of orQueries(files, { field: 'filename' })) {
+      q.push(qualifySearch(body, { org, user }));
+    }
   }
   return uniq(q);
 }
@@ -34,10 +50,12 @@ export function findQueries({ org, user, find = ['agents', 'mcp'], publicOnly = 
 /**
  * Run GitHub code search and return unique repository full names.
  * Code search requires a token. Results are public when the token cannot see private hits.
+ * Returns { names, failed } so callers can fall back to listing when every query is rejected.
  */
 export async function searchGithubRepos(api, queries, { maxRepos = 500, gap, log = () => {} } = {}) {
   const names = [];
   const seen = new Set();
+  let failed = 0;
   for (const q of queries) {
     log(`github search: ${q}`);
     try {
@@ -49,14 +67,17 @@ export async function searchGithubRepos(api, queries, { maxRepos = 500, gap, log
         names.push(full);
         if (names.length >= maxRepos) {
           gap?.('search', 'repositories', `Stopped after ${maxRepos} repositories (raise --max-repos).`);
-          return names;
+          return { names, failed };
         }
       }
       if (r.truncated) gap?.('search', q, 'Code search was truncated; some matching repositories may be missing.');
     } catch (e) {
+      failed++;
       gap?.('search', q, e);
     }
   }
-  if (!names.length) gap?.('search', 'repositories', 'Code search returned no repositories. The token needs code search access, and the query must match committed files.');
-  return names;
+  if (!names.length && !failed) {
+    gap?.('search', 'repositories', 'Code search returned no repositories. The token needs code search access, and the query must match committed files.');
+  }
+  return { names, failed };
 }
