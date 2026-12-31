@@ -7,6 +7,7 @@ import { collectAzure } from '../src/azure/collect.js';
 import { collectBitbucket } from '../src/bitbucket/collect.js';
 import { fileCache } from '../src/cache.js';
 import { matchAgents, matchMcpTargets, printAgent, printAgents, printCatalog, printCatalogCheck, printDrift, printEvaluate, printFindingsList, printInventory, printMcpTargets, printReview } from '../src/cli.js';
+import { COMMAND_HELP, HELP, NAME, VERSION } from '../src/help.js';
 import { diffReviews } from '../src/drift.js';
 import { collectGithub } from '../src/github/collect.js';
 import { collectGitlab } from '../src/gitlab/collect.js';
@@ -18,265 +19,6 @@ import { writeOutputs } from '../src/report/index.js';
 import { review, SEVERITIES } from '../src/review.js';
 import { arr, parseYaml } from '../src/util.js';
 
-const HELP = `agent-access-review — read-only access review for AI agents on GitHub, GitLab, Bitbucket, and Azure DevOps
-
-Usage:
-  agent-access-review github --org <org> | --user <login> | --repo <owner/name> | --find agents|mcp | --search <query>
-  agent-access-review gitlab --group <group> | --project <group/name>   (token: GITLAB_TOKEN)
-  agent-access-review gitlab --all        every project on the instance (GitLab administrator)
-  agent-access-review bitbucket --workspace <workspace> [--repo <slug>]   (token: BITBUCKET_TOKEN)
-  agent-access-review azure --org <organization> [--project <project>]   (token: AZURE_DEVOPS_TOKEN)
-  agent-access-review scan <dir> [--platform github|gitlab|bitbucket|azure] [--visibility public|private]
-  agent-access-review inventory-mcp [--root <dir>] [--catalog <file>] [--json]
-  agent-access-review catalog show <file>
-  agent-access-review catalog check <file> [snapshot.json] [--root <dir>] [--json]
-  agent-access-review report <snapshot.json>... [--catalog <file>]
-  agent-access-review agents [review.json|snapshot.json] [--query <text>]
-  agent-access-review agent <id-or-name> [review.json|snapshot.json]
-  agent-access-review findings [review.json|snapshot.json]
-  agent-access-review mcp-targets [review.json|snapshot.json] [--query <text>]
-  agent-access-review diff <previous-review.json> <current-review.json>
-  agent-access-review evaluate <snapshot.json> <policy.yml>
-  agent-access-review demo
-
-A review prints agents, access, findings, and gaps in the terminal, and still writes the HTML report.
-Run a command with --help for its options and examples.
-
-Options:
-  --out <dir>            Output directory (default: review-out)
-  --days <n>             Look-back window (default: 90)
-  --max-runs <n>         Cap on runs read (GitHub: per workflow, 100; GitLab: jobs per project, 5000)
-  --max-repos <n>        Cap on repositories or projects (default: 500)
-  --url <url>            API or instance URL for GitHub Enterprise, self-managed GitLab, or Azure DevOps Server
-  --cache <dir>          Reuse finished GitHub job details from a previous review
-  --save-snapshot <file> Save collected data for later re-analysis
-  --previous <file>      Compare this review with an earlier review.json
-  --email <email>        Atlassian account email, when BITBUCKET_TOKEN is an API token
-  --root <dir>           Project directory to search for local MCP configs. Repeatable.
-  --catalog <file>       Approved MCP catalog. Servers outside it are findings.
-  --query <text>         Filter agents by name, repository, owner, or grant.
-  --json                 Print machine-readable JSON to stdout.
-  --no-duo               Skip GitLab Duo agents and flows
-  --fail-on <severity>   Exit 2 if a finding at or above this severity exists
-  --quiet                Write output files and print no summary.
-
-Examples:
-  agent-access-review demo
-  agent-access-review agents --query triage
-  agent-access-review agent "Issue triage"
-  GITHUB_TOKEN=... agent-access-review github --org acme
-`;
-
-const COMMAND_HELP = {
-  github: `agent-access-review github — review AI agents in a GitHub organization, user account, or repositories
-
-Usage:
-  agent-access-review github --org <org>
-  agent-access-review github --user <login>
-  agent-access-review github --repo <owner/name>
-  agent-access-review github --find agents|mcp [--user <login>|--org <org>] [--public] [--no-history]
-  agent-access-review github --search <query> [--user <login>|--org <org>] [--public] [--no-history]
-
-Prints agents, access, MCP targets, findings, and gaps. Writes review-out/, including the HTML report.
-Token: GITHUB_TOKEN or GH_TOKEN. --find and --search need a token with code search access.
-
---org remains the main path for a GitHub organization (apps, org secrets, Copilot policy).
---user reviews a personal account. --find and --search can run with --org, with --user,
-or with neither; pass --public to stay on public repositories.
-
-  --org <org>            GitHub organization to review
-  --user <login>         Personal GitHub account to review
-  --repo <owner/name>    One repository. Repeatable.
-  --find agents|mcp      Discover files with code search, then review those repos
-  --search <query>       GitHub code search query. Repeatable.
-  --public               Limit listing and search to public repositories
-  --no-history           Skip run history. Faster for recon; unused-write is not produced.
-  --url <url>            GitHub Enterprise API URL
-  --cache <dir>          Reuse finished job details from a previous review
-  --json                 Print the review JSON to stdout
-  --out <dir>            Output directory (default: review-out)
-
-Examples:
-  GITHUB_TOKEN=... agent-access-review github --org acme
-  GITHUB_TOKEN=... agent-access-review github --org acme --find agents --public --no-history
-  GITHUB_TOKEN=... agent-access-review github --org acme --find mcp --public
-  GITHUB_TOKEN=... agent-access-review github --user mihawk47 --public
-  GITHUB_TOKEN=... agent-access-review github --repo mihawk47/agent-access-review
-  GITHUB_TOKEN=... agent-access-review github --find agents --public --no-history
-  GITHUB_TOKEN=... agent-access-review github --search 'org:acme path:.github/workflows claude-code-action'
-`,
-  gitlab: `agent-access-review gitlab — review AI agents in a GitLab group, project, or instance
-
-Usage:
-  agent-access-review gitlab --group <group>
-  agent-access-review gitlab --project <group/name>
-  agent-access-review gitlab --all
-
-Prints agents, access, findings, and gaps. Writes review-out/, including the HTML report.
-Token: GITLAB_TOKEN. --all needs a GitLab administrator.
-
-Examples:
-  GITLAB_TOKEN=... agent-access-review gitlab --group acme
-  GITLAB_TOKEN=... agent-access-review gitlab --all --url https://gitlab.example.com --max-repos 5000
-`,
-  bitbucket: `agent-access-review bitbucket — review AI agents in a Bitbucket Cloud workspace
-
-Usage:
-  agent-access-review bitbucket --workspace <workspace> [--repo <slug>]
-
-Prints agents, access, findings, and gaps. Writes review-out/, including the HTML report.
-Token: BITBUCKET_TOKEN. Pass --email when the token is an Atlassian API token.
-
-Examples:
-  BITBUCKET_TOKEN=... agent-access-review bitbucket --workspace acme
-  BITBUCKET_TOKEN=... BITBUCKET_EMAIL=you@example.com agent-access-review bitbucket --workspace acme --repo api
-`,
-  azure: `agent-access-review azure — review AI agents in an Azure DevOps organization
-
-Usage:
-  agent-access-review azure --org <organization> [--project <project>]
-
-Prints agents, access, findings, and gaps. Writes review-out/, including the HTML report.
-Token: AZURE_DEVOPS_TOKEN.
-
-Examples:
-  AZURE_DEVOPS_TOKEN=... agent-access-review azure --org acme
-  AZURE_DEVOPS_TOKEN=... agent-access-review azure --org acme --project payments
-`,
-  scan: `agent-access-review scan — review agent configs in a local checkout
-
-Usage:
-  agent-access-review scan <dir> [--platform github|gitlab|bitbucket|azure] [--visibility public|private]
-
-No network access. History is unavailable, so unused grants and proposals are not produced.
-
-Examples:
-  agent-access-review scan .
-  agent-access-review scan . --fail-on high
-`,
-  'inventory-mcp': `agent-access-review inventory-mcp — list MCP servers on this machine
-
-Usage:
-  agent-access-review inventory-mcp [--root <dir>] [--catalog <file>] [--json] [--out <dir>]
-
-Reads known user, managed, and project MCP config files. Prints a table of servers,
-findings, and gaps. Also writes review-out/, including the HTML report.
-
-  --root <dir>       Project directory to search. Repeatable. Default: recent IDE workspaces.
-  --catalog <file>   Mark each server approved or unapproved.
-  --json             Print the review JSON to stdout.
-  --out <dir>        Output directory (default: review-out)
-  --save-snapshot    Save the inventory snapshot
-  --fail-on          Exit 2 if a finding at or above this severity exists
-
-Examples:
-  agent-access-review inventory-mcp --root .
-  agent-access-review inventory-mcp --root . --catalog examples/mcp-allowlist.yml
-`,
-  catalog: `agent-access-review catalog — show or check an approved MCP catalog
-
-Usage:
-  agent-access-review catalog show <file>
-  agent-access-review catalog check <file> [snapshot.json] [--root <dir>] [--json]
-
-show prints the approved servers. check compares a snapshot, or a fresh inventory
-when no snapshot is given, and prints approved or unapproved for each server.
-
-Examples:
-  agent-access-review catalog show examples/mcp-allowlist.yml
-  agent-access-review catalog check examples/mcp-allowlist.yml --root .
-`,
-  report: `agent-access-review report — re-analyze saved snapshots
-
-Usage:
-  agent-access-review report <snapshot.json>... [--catalog <file>]
-
-Prints the same terminal review as a live scan. Writes review-out/, including the HTML report.
-
-Examples:
-  agent-access-review report gh.snapshot.json gl.snapshot.json
-  agent-access-review report review-out/../gh.snapshot.json --json
-`,
-  agents: `agent-access-review agents — list or search agents in a review
-
-Usage:
-  agent-access-review agents [review.json|snapshot.json] [--query <text>]
-
-Reads review-out/review.json when no file is given. --query matches name, repository,
-owner, platform, or grant.
-
-Examples:
-  agent-access-review agents
-  agent-access-review agents --query triage
-  agent-access-review agents demo/github.json --query contents
-`,
-  agent: `agent-access-review agent — show one agent's access, findings, and proposal
-
-Usage:
-  agent-access-review agent <id-or-name> [review.json|snapshot.json]
-
-Reads review-out/review.json when no file is given. If the name matches more than
-one agent, the matching list is printed.
-
-Examples:
-  agent-access-review agent "Issue triage"
-  agent-access-review agent github-acme-payments-api-github-workflows-triage-yml-triage-b5875b
-`,
-  findings: `agent-access-review findings — list findings and gaps from a review
-
-Usage:
-  agent-access-review findings [review.json|snapshot.json]
-
-Examples:
-  agent-access-review findings
-  agent-access-review findings review-out/review.json --json
-`,
-  'mcp-targets': `agent-access-review mcp-targets — list MCP hosts and packages from a review
-
-Usage:
-  agent-access-review mcp-targets [review.json|snapshot.json] [--query <text>]
-
-Reads review-out/review.json when no file is given. Use this after a public or org
-review to see which MCP servers a supply-chain compromise would reach.
-
-Examples:
-  agent-access-review mcp-targets
-  agent-access-review mcp-targets --query unpinned
-  agent-access-review mcp-targets review-out/review.json --json
-`,
-  diff: `agent-access-review diff — compare two review.json files
-
-Usage:
-  agent-access-review diff <previous-review.json> <current-review.json>
-
-Prints added and removed agents, grant changes, and new or resolved findings.
-Pass --json for the machine-readable drift object.
-
-Examples:
-  agent-access-review diff previous-review.json review-out/review.json
-`,
-  evaluate: `agent-access-review evaluate — replay a policy against past runs
-
-Usage:
-  agent-access-review evaluate <snapshot.json> <policy.yml>
-
-Prints how many past runs would fail or may be affected. Pass --json for the
-machine-readable result.
-
-Examples:
-  agent-access-review evaluate gh.snapshot.json review-out/proposals/<agent>.yml
-`,
-  demo: `agent-access-review demo — review the fictional demo organizations
-
-Usage:
-  agent-access-review demo [--out <dir>] [--json]
-
-Examples:
-  agent-access-review demo
-  agent-access-review demo --out review-out
-`,
-};
-
 const { values: o, positionals: [cmd, ...args] } = (() => {
   try {
     return parseArgs({
@@ -286,12 +28,17 @@ const { values: o, positionals: [cmd, ...args] } = (() => {
         workspace: { type: 'string' },
         out: { type: 'string', default: 'review-out' }, days: { type: 'string', default: '90' }, 'max-runs': { type: 'string' }, 'max-repos': { type: 'string' },
         url: { type: 'string' }, cache: { type: 'string' }, 'save-snapshot': { type: 'string' }, previous: { type: 'string' }, email: { type: 'string' }, 'no-duo': { type: 'boolean' }, 'fail-on': { type: 'string' },
-        platform: { type: 'string' }, visibility: { type: 'string' }, quiet: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+        platform: { type: 'string' }, visibility: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'v' }, quiet: { type: 'boolean', short: 'q' },
         root: { type: 'string', multiple: true }, catalog: { type: 'string' }, json: { type: 'boolean' }, query: { type: 'string' },
         find: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, public: { type: 'boolean' }, 'no-history': { type: 'boolean' },
       },
     });
-  } catch (e) { console.error(e.message); process.exit(1); }
+  } catch (e) {
+    console.error(`error: ${e.message}`);
+    console.error(`  ${NAME} --help`);
+    process.exit(1);
+  }
 })();
 
 const die = (m) => { console.error(`error: ${m}`); process.exit(1); };
@@ -344,6 +91,17 @@ function inspect(file) {
 }
 
 async function main() {
+  if (o.version || cmd === 'version') {
+    console.log(`${NAME} ${VERSION}`);
+    return;
+  }
+  if (cmd === 'help') {
+    const topic = args[0];
+    if (topic && COMMAND_HELP[topic]) console.log(COMMAND_HELP[topic]);
+    else if (topic) die(`unknown command "${topic}". ${NAME} --help`);
+    else console.log(HELP);
+    return;
+  }
   if (!cmd || (o.help && !COMMAND_HELP[cmd])) { console.log(HELP); return; }
   if (o.help) { console.log(COMMAND_HELP[cmd]); return; }
   if (o['fail-on'] && !SEVERITIES.includes(o['fail-on'])) die(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
@@ -442,7 +200,7 @@ async function main() {
       else if (!o.quiet) printEvaluate(result);
       return;
     }
-    default: die(`unknown command "${cmd}". Run with --help.`);
+    default: die(`unknown command "${cmd}". ${NAME} --help`);
   }
   if (o['save-snapshot']) fs.writeFileSync(o['save-snapshot'], JSON.stringify(snaps.length === 1 ? snaps[0] : snaps), { mode: 0o600 });
   const r = review(snaps, { catalog: o.catalog ? loadCatalog(o.catalog) : undefined });

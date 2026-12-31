@@ -20,6 +20,7 @@ npm run demo
 - `src/mcp-inventory.js`: local MCP inventory for the current user and project roots.
 - `src/mcp-catalog.js`: approved MCP catalog matching.
 - `src/cli.js`: terminal output for reviews, agent search, MCP targets, inventory, and catalog commands.
+- `src/help.js`: `--help` and `--version` text. Keep it short: Usage, Examples, grouped commands, Flags. Command flags belong on `command --help`.
 - `src/github/`, `src/gitlab/`, `src/bitbucket/`, and `src/azure/`: collection and analysis for each platform.
 - `src/drift.js`: comparison of two review results.
 - `src/review.js` and `src/propose.js`: findings and proposed policies.

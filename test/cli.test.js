@@ -33,7 +33,7 @@ test('demo prints agents, access, findings, and still writes HTML', () => {
   const targets = cli('mcp-targets', path.join(out, 'review.json'));
   assert.match(targets, /MCP target/);
   assert.match(cli('github', '--help'), /github --org/);
-  assert.match(cli('github', '--help'), /--user <login>/);
+  assert.match(cli('github', '--help'), /--user string/);
   assert.match(cli('mcp-targets', '--help'), /mcp-targets/);
   const evaluated = cli('evaluate', path.join(root, 'demo/github.json'), path.join(out, 'proposals', fs.readdirSync(path.join(out, 'proposals')).find((f) => f.startsWith('github-'))));
   assert.match(evaluated, /would fail/);
@@ -41,4 +41,23 @@ test('demo prints agents, access, findings, and still writes HTML', () => {
   assert.match(drift, /0 added agents/);
   assert.match(cli('github', '--help'), /github --org/);
   assert.match(cli('agent', '--help'), /Issue triage/);
+});
+
+test('version and layered help', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(cli('--version').trim(), `agent-access-review ${pkg.version}`);
+  assert.equal(cli('-v').trim(), `agent-access-review ${pkg.version}`);
+  const help = cli('--help');
+  assert.match(help, /^Read-only access review/);
+  assert.match(help, /Review Commands/);
+  assert.match(help, /Inspect Commands/);
+  assert.match(help, /Utility Commands/);
+  assert.match(help, /-v, --version/);
+  assert.match(help, /Use "agent-access-review \[command\] --help"/);
+  const gh = cli('github', '--help');
+  assert.match(gh, /^Review AI agents on GitHub/);
+  assert.match(gh, /Flags:/);
+  assert.match(gh, /GITHUB_TOKEN/);
+  assert.match(gh, /Examples:/);
+  assert.match(cli('--help'), /mcp-targets/);
 });
