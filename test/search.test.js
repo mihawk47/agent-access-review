@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collectGithub } from '../src/github/collect.js';
-import { findQueries, qualifySearch } from '../src/github/search.js';
+import { findQueries, orQueries, qualifySearch } from '../src/github/search.js';
 
 function fake(routes) {
   return async (url) => {
@@ -15,18 +15,31 @@ function fake(routes) {
 }
 
 test('findQueries scopes agents and mcp files to an org', () => {
-  const q = findQueries({ org: 'acme', find: ['agents', 'mcp'], publicOnly: true });
-  assert.equal(q.length, 2);
+  const q = findQueries({ org: 'acme', find: ['agents', 'mcp'] });
+  assert.ok(q.length >= 2);
   assert.match(q[0], /org:acme/);
-  assert.match(q[0], /is:public/);
-  assert.match(q[0], /claude-code-action|codex-action/);
-  assert.match(q[1], /filename:mcp.json/);
-  assert.equal(qualifySearch('claude-code-action', { org: 'acme', publicOnly: true }), 'org:acme is:public claude-code-action');
+  assert.match(q[0], /path:\.github\/workflows/);
+  assert.match(q.join('\n'), /claude-code-action|codex-action/);
+  assert.match(q.join('\n'), /filename:mcp.json/);
+  for (const s of q) {
+    assert.doesNotMatch(s, /[()]/);
+    assert.doesNotMatch(s, /\bis:public\b/);
+    assert.ok((s.match(/\bOR\b/g) || []).length <= 3);
+  }
+  assert.equal(qualifySearch('claude-code-action', { org: 'acme' }), 'org:acme claude-code-action');
   assert.equal(qualifySearch('org:acme claude', { org: 'acme' }), 'org:acme claude');
-  assert.equal(qualifySearch('claude-code-action', { user: 'mihawk47', publicOnly: true }), 'user:mihawk47 is:public claude-code-action');
-  const open = findQueries({ find: ['agents'], publicOnly: true });
-  assert.match(open[0], /^is:public /);
+  assert.equal(qualifySearch('claude-code-action', { user: 'mihawk47' }), 'user:mihawk47 claude-code-action');
+  const open = findQueries({ find: ['agents'] });
   assert.doesNotMatch(open[0], /\borg:/);
+  assert.match(open[0], /^path:\.github\/workflows /);
+});
+
+test('orQueries stays within GitHub REST operator limits', () => {
+  const q = orQueries(['a', 'b', 'c', 'd', 'e'], { prefix: 'path:.github/workflows' });
+  assert.equal(q.length, 2);
+  assert.equal(q[0], 'path:.github/workflows a OR b OR c OR d');
+  assert.equal(q[1], 'path:.github/workflows e');
+  assert.equal(orQueries(['mcp.json', 'opencode.json'], { field: 'filename' })[0], 'filename:mcp.json OR filename:opencode.json');
 });
 
 test('github collector lists a personal account without an org', async () => {
@@ -64,4 +77,24 @@ test('github collector discovers repos from code search and can skip history', a
   assert.ok(!calls.some((p) => p.includes('/actions/workflows/1/runs')));
   assert.equal(s.repos[0].history['.github/workflows/a.yml'].status, 'unavailable');
   assert.equal(s.repos[0].mcp['.mcp.json'][0].package, '@foo/server');
+});
+
+test('github collector falls back to listing when code search is rejected', async () => {
+  const routes = {
+    '/search/code': new Response(JSON.stringify({ message: 'ERROR_TYPE_QUERY_PARSING_FATAL unable to parse query!' }), { status: 422, headers: { 'content-type': 'application/json' } }),
+    '/orgs/makenotion/repos': [{ full_name: 'makenotion/public', default_branch: 'main', private: false, html_url: 'https://github.com/makenotion/public' }],
+    '/repos/makenotion/public/git/trees/main': { tree: [] },
+  };
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(new URL(url).pathname);
+    return fake(routes)(url, init);
+  };
+  const s = await collectGithub({ org: 'makenotion', find: ['agents'], publicOnly: true, token: 't', now: '2026-12-01T00:00:00Z', history: false, fetchImpl });
+  assert.ok(calls.includes('/search/code'));
+  assert.ok(calls.includes('/orgs/makenotion/repos'));
+  assert.ok(!calls.some((p) => p.includes('/actions/permissions/workflow') || p.includes('/installations') || p.includes('/copilot/') || p.includes('/actions/secrets')));
+  assert.equal(s.repos[0].name, 'makenotion/public');
+  assert.ok(s.gaps.some((g) => /listing organization repositories/.test(g.reason)));
+  assert.ok(s.gaps.some((g) => g.what === 'organization settings'));
 });

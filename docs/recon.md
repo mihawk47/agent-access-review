@@ -20,7 +20,9 @@ It does not change settings, start MCP servers, call tools, or exploit hosts. Us
 
 `--org` is not required for `--find` or `--search`. `--org` and `--user` cannot be combined. `--find` cannot be combined with `--repo`.
 
-`--find` and `--search` need `GITHUB_TOKEN` (or `GH_TOKEN`) with code search access. Fine-grained tokens need Contents read on the repositories being searched.
+`--find` and `--search` need `GITHUB_TOKEN` (or `GH_TOKEN`) with code search access. Fine-grained tokens need Contents read on public repositories (or `public_repo` on a classic token). That is enough for `--public`. Org apps, org secrets, default workflow permissions, and Copilot policy still need an org-admin token; `--public` skips those endpoints instead of recording 403/404 gaps.
+
+GitHub's REST code search rejects parenthesized `OR` groups and more than five operators, so `--find` issues several short queries. A token that can only see public repositories already limits hits to public files; `--public` then drops any private repository that still appears. If every search query is rejected, `--org` or `--user` lists repositories instead.
 
 ## Commands
 

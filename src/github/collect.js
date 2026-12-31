@@ -25,10 +25,22 @@ export async function collectGithub({ org, user, repos: only, token, apiUrl = 'h
   else if (search || find) {
     const kinds = find === 'all' || find === true ? ['agents', 'mcp'] : arr(find);
     const queries = search
-      ? arr(search).map((q) => qualifySearch(q, { org, user, publicOnly }))
-      : findQueries({ org, user, find: kinds.length ? kinds : ['agents', 'mcp'], publicOnly });
-    const names = await searchGithubRepos(api, queries, { maxRepos, gap, log });
-    repos = await mapLimit(names, concurrency, (n) => api.get(`/repos/${n}`));
+      ? arr(search).map((q) => qualifySearch(q, { org, user }))
+      : findQueries({ org, user, find: kinds.length ? kinds : ['agents', 'mcp'] });
+    const { names, failed } = await searchGithubRepos(api, queries, { maxRepos, gap, log });
+    if (!names.length && failed && (org || user)) {
+      gap('search', 'repositories', org
+        ? 'Code search could not run; listing organization repositories instead.'
+        : 'Code search could not run; listing the user account instead.');
+      const r = org
+        ? await api.list(`/orgs/${org}/repos?type=${publicOnly ? 'public' : 'all'}`, { max: maxRepos })
+        : await api.list(`/users/${user}/repos?type=owner`, { max: maxRepos });
+      if (r.truncated) gap(org || user, 'repositories', `Stopped after ${maxRepos} repositories (raise --max-repos).`);
+      repos = publicOnly && !org ? r.items.filter((x) => !x.private) : r.items;
+    } else {
+      repos = await mapLimit(names, concurrency, (n) => api.get(`/repos/${n}`));
+      if (publicOnly) repos = repos.filter((r) => !r.private);
+    }
   } else if (user) {
     const r = await api.list(`/users/${user}/repos?type=owner`, { max: maxRepos });
     if (r.truncated) gap(user, 'repositories', `Stopped after ${maxRepos} repositories (raise --max-repos).`);
@@ -40,7 +52,9 @@ export async function collectGithub({ org, user, repos: only, token, apiUrl = 'h
   }
   repos = repos.filter((r) => !r.archived);
 
-  if (org) {
+  if (org && publicOnly) {
+    gap(org, 'organization settings', 'Skipped apps, org secrets, and Copilot policy on --public. Those endpoints need an org-admin token; public workflow and MCP files do not.');
+  } else if (org) {
     const [def, inst, copilot, secrets] = await Promise.all([
       attempt(org, 'default workflow permissions', () => api.get(`/orgs/${org}/actions/permissions/workflow`)),
       attempt(org, 'installed GitHub Apps', () => api.list(`/orgs/${org}/installations`, { key: 'installations' })),
