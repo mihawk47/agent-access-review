@@ -20,6 +20,12 @@ open review-out/report.html
 
 From a clone, `npm link` puts `agent-access-review` on your PATH. After the package is published, `npx agent-access-review demo` will do the same without a clone.
 
+```sh
+agent-access-review --version
+agent-access-review --help
+agent-access-review github --help
+```
+
 ## Usage
 
 Run `npm link` in the clone to put `agent-access-review` on your PATH, or call `node bin/agent-access-review.js` directly.

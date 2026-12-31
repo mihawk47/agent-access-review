@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { VERSION } from '../help.js';
 import { RULES } from '../review.js';
 import { toYaml } from '../util.js';
 import { renderHtml } from './html.js';
@@ -13,7 +14,7 @@ export function toSarif(review) {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
     runs: [{
-      tool: { driver: { name: 'agent-access-review', version: '0.1.4', rules: ids.map((id) => ({ id, shortDescription: { text: RULES[id].title }, help: { text: RULES[id].help } })) } },
+      tool: { driver: { name: 'agent-access-review', version: VERSION, rules: ids.map((id) => ({ id, shortDescription: { text: RULES[id].title }, help: { text: RULES[id].help } })) } },
       invocations: [{ executionSuccessful: true, toolExecutionNotifications: review.gaps.map((g) => ({ level: 'warning', message: { text: `${g.scope}: ${g.what}: ${g.reason}` } })) }],
       results: review.findings.map((f) => ({
         ruleId: f.rule, ruleIndex: ids.indexOf(f.rule), level: LEVEL[f.severity],

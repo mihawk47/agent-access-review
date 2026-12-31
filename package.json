@@ -1,6 +1,6 @@
 {
   "name": "agent-access-review",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Read-only access review for AI agents on GitHub, GitLab, Bitbucket, and Azure DevOps",
   "type": "module",
   "license": "Apache-2.0",
